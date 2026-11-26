@@ -42,7 +42,10 @@ import Tooltip from 'vue-directive-tooltip'
 Vue.use(Tooltip, {
   class: 'tooltip',
   placement: 'top',
-  delay: 50
+  delay: 50,
+  // 提示节点挂在 body 上：用固定定位，挂上瞬间带的旧坐标即使落到视口外，也不会把文档撑出滚动条；
+  // 定位完成前的隐藏与淡入见 Editor.vue 的 .vue-tooltip 样式
+  positionFixed: true
 })
 
 import '@/styles/design.scss'

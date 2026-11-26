@@ -1,223 +1,194 @@
 <template>
-  <div class="handles">
+  <div
+    class="handles"
+    @lostpointercapture="finishDrag"
+    @pointercancel="finishDrag"
+    @pointermove="onPointerMove"
+    @pointerup="finishDrag"
+  >
     <div
       v-for="(coord, i) in coords"
       :key="i"
-      :data-handle="i"
+      :aria-label="'裁剪路径顶点 ' + (i + 1)"
+      :aria-valuemax="100"
+      :aria-valuemin="0"
+      :aria-valuetext="'横向 ' + coord[0] + '%，纵向 ' + coord[1] + '%'"
+      :class="{ 'is-dragging': i === dragging }"
       :style="placeHandle(coord)"
       class="handle"
-      @mousedown="mousedown"
-      @mouseup="mouseup" >
-      <div class="delete-point" />
-    </div>
+      role="slider"
+      tabindex="0"
+      @keydown="onKeydown($event, i)"
+      @pointerdown="onPointerDown($event, i)"
+    />
   </div>
 </template>
+
 <script>
-import Draggabilly from 'draggabilly'
-import Event from './lib/event'
+/** 方向键单次微调的步长（%），按住 Shift 取大步长 */
+const NUDGE_STEP = 1
+const NUDGE_STEP_FAST = 10
+/** 按下后位移不足这个像素数视为点击，不移动顶点 */
+const DRAG_THRESHOLD = 3
+
+const clampPercent = value => Math.min(100, Math.max(0, value))
 
 export default {
-  /* eslint-disable-next-line */
-  props: ['coords', 'options', 'shape'],
+  props: {
+    coords: {
+      type: Array,
+      default() {
+        return []
+      }
+    }
+  },
   data() {
     return {
-      draggies: []
+      // 正在拖拽的顶点下标，-1 表示没有拖拽
+      dragging: -1,
+      // 按下时的指针坐标与顶点坐标，拖动按两者的相对位移换算，顶点不会一按下就跳到指针处
+      dragStart: null
     }
-  },
-  watch: {
-    shape() {
-      this.$nextTick(() => {
-        this.clearDraggies()
-        this.resetHandles()
-        document.querySelectorAll('.handle').forEach(handle => handle.classList.remove('show-delete'))
-      })
-    },
-    'options.width'() {
-      this.resetHandles()
-    },
-    'options.height'() {
-      this.resetHandles()
-    }
-  },
-  mounted() {
-    setTimeout(() => {
-      this.resetHandles()
-    }, 200)
-    Event.$on('handleAdded', this.handleAdded)
-    Event.$on('customizingFinished', () => {
-      const handles = document.querySelectorAll('.handle')
-
-      handles.forEach(handle => this.makeDraggable(handle))
-    })
-    Event.$on('handleRemoved', () => {
-      this.$nextTick(() => {
-        this.resetHandles()
-      })
-    })
   },
   methods: {
+    // left/top 直接取顶点的百分比位置，圆心由等量的负外边距落到顶点上
     placeHandle(coord) {
       return {
-        left: Math.round((coord[0] / 100) * this.options.width) + 'px',
-        top: Math.round((coord[1] / 100) * this.options.height) + 'px'
+        left: coord[0] + '%',
+        top: coord[1] + '%'
       }
     },
-    handleAdded(payload) {
-      this.$nextTick(() => {
-        const handle = document.querySelectorAll('[data-handle="' + payload.index + '"]')[0]
-        this.styleHandle(handle, payload.coord)
+    onPointerDown(e, i) {
+      // 只接主键；阻止默认行为免得选中文本，焦点改为手动落到手柄上，松手后可以直接用方向键微调
+      if (e.button !== 0) return
+      e.preventDefault()
+      e.currentTarget.focus()
+      // 指针捕获后指针移出手柄也能持续收到 move/up；个别环境捕获会抛错，失败时退化为只在手柄上才能拖
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch (err) {
+        // 捕获失败不影响拖拽
+      }
+      this.dragging = i
+      this.dragStart = { clientX: e.clientX, clientY: e.clientY, coord: this.coords[i], moved: false }
+    },
+    onPointerMove(e) {
+      if (this.dragging < 0) return
+      const start = this.dragStart
+      const offsetX = e.clientX - start.clientX
+      const offsetY = e.clientY - start.clientY
+      // 轻微抖动算点击，顶点不动；越过阈值后按距按下位置的总位移换算
+      if (!start.moved && Math.abs(offsetX) < DRAG_THRESHOLD && Math.abs(offsetY) < DRAG_THRESHOLD) return
+      start.moved = true
+      const rect = this.$el.getBoundingClientRect()
+      this.$emit('input', {
+        index: this.dragging,
+        coord: [
+          clampPercent(Math.round(start.coord[0] + offsetX / rect.width * 100)),
+          clampPercent(Math.round(start.coord[1] + offsetY / rect.height * 100))
+        ]
       })
     },
-    resetHandles() {
-      const handles = document.querySelectorAll('.handle')
-      this.clearDraggies()
-      Array.from(handles)
-        .filter(handle => handle.dataset.handle)
-        .forEach(handle => {
-          this.styleHandle(handle, this.coords[handle.dataset.handle])
-          this.makeDraggable(handle)
-        })
+    finishDrag() {
+      if (this.dragging < 0) return
+      this.dragging = -1
+      this.dragStart = null
+      this.$emit('commit')
     },
-    clearDraggies() {
-      this.draggies.forEach(draggie => draggie.destroy())
-      this.draggies = []
-    },
-    styleHandle(handle, coord) {
-      Object.assign(handle.style, this.placeHandle(coord))
-    },
-    makeDraggable(handle) {
-      const self = this
-      const i = handle.dataset.handle
-
-      handle.classList.add('draggable')
-
-      const draggie = new Draggabilly(handle, {
-        containment: true,
-        grid: [0, 0]
-      }).on('pointerDown', function() {
-        document.querySelectorAll('[data-handle="' + i + '"]')[0].classList.add('changing')
-        if (self.shape.name === 'Circle') {
-          self.$emit('setStartRadius')
-        }
-      }).on('dragMove', function() {
-        const x = this.position.x
-        const y = this.position.y
-        self.$emit('updateHandle', { x, y, i })
-      }).on('pointerUp', function() {
-        document.querySelectorAll('.point').forEach(point => point.classList.remove('changing'))
-      })
-
-      this.draggies.push(draggie)
-    },
-    mousedown(e) {
-      document.querySelectorAll('.handle').forEach(handle => handle.classList.remove('show-delete'))
-
-      if (e.srcElement.classList.contains('delete-point')) {
-        this.$emit('removeHandle', parseInt(e.srcElement.parentElement.dataset.handle))
+    // 键盘微调：拖拽之外的第二种移动方式，也方便对准整数百分比
+    onKeydown(e, i) {
+      const step = e.shiftKey ? NUDGE_STEP_FAST : NUDGE_STEP
+      const [x, y] = this.coords[i]
+      let coord
+      switch (e.key) {
+        case 'ArrowLeft': coord = [x - step, y]; break
+        case 'ArrowRight': coord = [x + step, y]; break
+        case 'ArrowUp': coord = [x, y - step]; break
+        case 'ArrowDown': coord = [x, y + step]; break
+        default: return
       }
-
-      if (this.coords.length > 3) {
-        e.target.classList.add('show-delete')
-      }
-    },
-    mouseup(e) {
-      setTimeout(() => {
-        e.target.classList.remove('show-delete')
-      }, 2500)
+      e.preventDefault()
+      this.$emit('nudge', { index: i, coord: coord.map(clampPercent) })
     }
   }
 }
 </script>
 
-<style lang="scss">
+<style lang="scss" scoped>
+$accent: #2b6a73;
+$handle-size: 10px; // 圆点可视直径（border-box，含 2px 边框）
+$handle-offset: -5px; // 手柄半径，负外边距用它把圆心对到顶点上
+$hit-overhang: 9px; // 命中区相对 6px 内盒在四周各探出的宽度，6 + 9 × 2 = 24
+
 .handles {
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  bottom: 0;
+  width: 100%;
+  height: 100%;
+}
 
-  .delete-point,
-  .handle {
+.handle {
+  position: absolute;
+  width: $handle-size;
+  height: $handle-size;
+  margin: $handle-offset 0 0 $handle-offset;
+  border: 2px solid $accent;
+  border-radius: 50%;
+  background-color: #fff;
+  cursor: grab;
+  transition: transform .12s cubic-bezier(.4, 0, .2, 1), background-color .12s ease, border-color .12s ease;
+
+  // 圆点只有 10px，命中区撑到 24px（WCAG 2.5.8 最小目标尺寸）
+  &::before {
+    content: '';
     position: absolute;
-    width: 20px;
-    height: 20px;
-  }
-
-  .handle {
+    top: -$hit-overhang;
+    right: -$hit-overhang;
+    bottom: -$hit-overhang;
+    left: -$hit-overhang;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 10px;
-    opacity: 0.8;
-    transition: opacity 0.25s;
+  }
 
-    &.is-dragging,
-    &.is-pointer-down {
-      // better than using :hover/:active for touch
-      z-index: 100;
-      box-shadow: inset 0 0 0 3px;
-      cursor: none;
-      transition: box-shadow 0s;
-    }
+  &:hover,
+  &.is-dragging {
+    z-index: 2;
+    transform: scale(1.3);
+  }
 
-    &.draggable {
-      cursor: grab;
-    }
+  // 聚焦即「当前顶点」：实心，提示可以直接用方向键微调
+  &:focus,
+  &.is-dragging {
+    background-color: $accent;
+    border-color: #fff;
+    box-shadow: 0 0 0 1px $accent;
+  }
 
-    &.show-delete {
-      .delete-point {
-        transform: scale3d(0.9, 0.9, 0.9);
-        transition: transform 0.25s cubic-bezier(0.15, 1, 0.3, 1.1), opacity 0.25s;
-        opacity: 1;
-      }
-    }
+  &.is-dragging {
+    cursor: grabbing;
+  }
 
-    &:after {
-      display: block;
-      content: '';
-      position: absolute;
-      top: -8px;
-      left: -8px;
-      right: -8px;
-      bottom: -8px;
-    }
+  // 不支持 :focus-visible 的浏览器整条规则失效，保留默认的 :focus 焦点环
+  &:not(:focus-visible) {
+    outline: none;
+  }
 
-    .delete-point {
-      position: absolute;
-      left: 22px;
-      top: 0;
-      width: 25px;
-      padding-left: 5px;
-      border-radius: 3px;
-      background: #d3d0c9;
-      transform: scale3d(0, 0, 0);
-      transform-origin: left center;
-      cursor: pointer;
-      opacity: 0.75;
-      clip-path: polygon(25% 0, 100% 1%, 100% 100%, 25% 100%, 0 50%);
-      transition: transform 0.25s, opacity 0.25s;
-
-      &:after {
-        display: block;
-        content: '';
-        position: absolute;
-        top: 4px;
-        left: 9px;
-        right: 4px;
-        bottom: 4px;
-        background: #100a09;
-        clip-path: polygon(20% 10%, 10% 20%, 40% 50%, 10% 80%, 20% 90%, 50% 60%, 80% 90%, 90% 80%, 60% 50%, 90% 20%, 80% 10%, 50% 40%);
-      }
-    }
+  &:focus-visible {
+    outline: 2px solid rgba(43, 106, 115, .55);
+    outline-offset: 3px;
   }
 }
 
-.playground:hover {
+// 触屏上点按后的 :hover 会粘住，不放大
+@media (hover: none) {
+  .handle:hover:not(.is-dragging) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
   .handle {
-    opacity: 1;
+    transition: none;
   }
-}
-
-.playground.customizing .handle {
-  pointer-events: none;
 }
 </style>

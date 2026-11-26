@@ -1,5 +1,5 @@
 <template>
-  <span class="view-element">
+  <span :style="designerTextStyle" class="view-element">
     {{ elemObj.primaryKey }}
   </span>
 </template>
@@ -17,6 +17,6 @@ export default {
 <style lang="scss" scoped>
   .view-element{
     cursor: default;
-    font: italic bold 12px/20px arial,sans-serif !important;
+    font: italic bold 12px/20px arial,sans-serif;
   }
 </style>

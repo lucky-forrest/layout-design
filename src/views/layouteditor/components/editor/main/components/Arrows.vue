@@ -2,8 +2,14 @@
   <div class="view-element">
     <el-tooltip :open-delay="300" placement="top" effect="light">
       <div slot="content">{{ elemObj.primaryKey }}</div>
+      <img
+        v-if="srcIsImage"
+        :src="srcImageUrl"
+        :style="srcImageStyle"
+        class="element-image"
+      >
       <svgicon
-        v-if="elemObj.attrs.src"
+        v-else-if="elemObj.attrs.src"
         :name="elemObj.attrs.src"
         :style="{
           position: 'absolute',

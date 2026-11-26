@@ -1,26 +1,92 @@
 <template>
   <div>
     <align-tools/>
-    <menu-toggle>
-      <menu-toggle menu-header="常规">
-        <dim-pos
-          :height="h"
-          :width="w"
-          :top="t"
-          :bottom="b"
-          :left="l"
-          :right="r"
-          @change="({type, value}) => emitChanges(type, value)"/>
-        <slider
-          :value="sty['opacity'] || 1"
-          label="不透明度"
-          min="0"
-          max="1"
-          @change="currentValue => onStyleChanges('opacity', currentValue)"/>
-        <stack-order
-          :z-index="z"
-          @change="newValue => emitChanges('zIndex', newValue)"/>
-      </menu-toggle>
+    <menu-toggle menu-header="常规">
+      <dim-pos
+        :height="h"
+        :width="w"
+        :top="t"
+        :bottom="b"
+        :left="l"
+        :right="r"
+        @change="({type, value}) => emitChanges(type, value)"/>
+      <color-picker
+        :color="sty['background-color']"
+        label="背景颜色"
+        @input="newColor => onStyleChanges('background-color', newColor)"/>
+      <slider
+        :value="sty['opacity'] || 1"
+        label="不透明度"
+        min="0"
+        max="1"
+        @change="currentValue => onStyleChanges('opacity', currentValue)"/>
+      <stack-order
+        :z-index="z"
+        @change="newValue => emitChanges('zIndex', newValue)"/>
+    </menu-toggle>
+    <menu-toggle menu-header="边框">
+      <icon-select
+        :value="borderSelected"
+        label="边框"
+        @change="newValue => (borderSelected = newValue)"
+      >
+        <el-option label="全部边框" value=""/>
+        <el-option label="上" value="-top"/>
+        <el-option label="下" value="-bottom"/>
+        <el-option label="左" value="-left"/>
+        <el-option label="右" value="-right"/>
+      </icon-select>
+      <slider
+        :value="parseInt(sty['border-radius']) || 0"
+        label="圆角"
+        min="0"
+        max="500"
+        step="1"
+        @change="
+          currentValue => onStyleChanges('border-radius', currentValue + 'px')
+        "
+      />
+      <icon-select
+        :value="sty['border' + borderSelected + '-style'] || 'inherit'"
+        label="样式"
+        @change="
+          currentValue =>
+            onStyleChanges('border' + borderSelected + '-style', currentValue)
+        "
+      >
+        <el-option label="无" value="none"/>
+        <el-option label="点线" value="dotted"/>
+        <el-option label="虚线" value="dashed"/>
+        <el-option label="实线" value="solid"/>
+        <el-option label="双线" value="double"/>
+        <el-option label="槽线" value="groove"/>
+        <el-option label="脊线" value="ridge"/>
+        <el-option label="内嵌" value="inset"/>
+        <el-option label="外凸" value="outset"/>
+        <el-option label="继承" value="inherit"/>
+      </icon-select>
+      <slider
+        :value="parseInt(sty['border' + borderSelected + '-width']) || 0"
+        label="边框宽度"
+        min="0"
+        max="25"
+        step="1"
+        @change="
+          currentValue =>
+            onStyleChanges(
+              'border' + borderSelected + '-width',
+              currentValue + 'px'
+            )
+        "
+      />
+      <color-picker
+        :color="sty['border' + borderSelected + '-color']"
+        label="边框颜色"
+        @input="
+          newColor =>
+            onStyleChanges('border' + borderSelected + '-color', newColor)
+        "
+      />
     </menu-toggle>
   </div>
 </template>
@@ -32,10 +98,12 @@ import Slider from './controls/Slider'
 import StackOrder from './controls/StackOrder'
 import DimPos from './controls/DimPos'
 import AlignTools from './controls/AlignTools'
+import ColorPicker from './controls/ColorPicker'
+import IconSelect from './controls/IconSelect'
 
 export default {
   name: 'ComponentSettings',
-  components: { MenuToggle, Slider, StackOrder, DimPos, AlignTools },
+  components: { MenuToggle, Slider, StackOrder, DimPos, AlignTools, ColorPicker, IconSelect },
   /* eslint-disable */
   props: ['height', 'width', 'top', 'left', 'bottom', 'right', 'zIndex', 'styles'],
   data: function() {

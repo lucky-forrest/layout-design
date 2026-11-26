@@ -277,10 +277,10 @@ export default {
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  height: calc(100% - 58px);
+  height: 100%;
   width: 100%;
-  position: absolute;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .elements-toolbar {

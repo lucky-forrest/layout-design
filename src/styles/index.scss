@@ -243,3 +243,38 @@ div.cell{
   width: 100%;
   border-bottom: 1px solid #e6ebf5;
 }
+
+/* 设计器内部滚动容器：纤细悬浮滚动条
+   缩小占位宽度（15px → 6px），避免滚动条显隐挤压内容宽度引发布局抖动；
+   选择器限定在 .layout-container 内，不影响挂载到 body 的下拉框 / 弹窗 */
+.layout-container {
+  .menus-wrapper,
+  .pages-wrapper,
+  .layers-tree,
+  #canvas-main {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, .28) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, .24);
+      border-radius: 3px;
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 0, 0, .38);
+    }
+
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+}

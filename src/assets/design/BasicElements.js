@@ -142,7 +142,6 @@ export default [
       src: "equipment/layout-Robot(Single-Arm)",
       rotate: 0,
       bgColor: "currentStauts",
-      backgroundImage: "清洗1G.png",
       hidden: false
     },
     styles: {

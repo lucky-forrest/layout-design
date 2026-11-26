@@ -321,6 +321,7 @@ function matchNode(node, keyword) {
   min-height: 0;
   padding-bottom: 16px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .layer-row {

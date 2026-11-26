@@ -77,6 +77,14 @@ export function buildExportSvg(node, options) {
       return
     }
 
+    if (tag === 'img') {
+      // 舞台底图已单独处理，避免重复；元件内的自定义图片（本地上传/在线地址）按位图搬过去
+      if (el.hasAttribute('data-stage-bg')) return
+      const bitmap = imageMarkup(el, nodeRect, scale)
+      if (bitmap) body.push(bitmap)
+      return
+    }
+
     const box = boxOf(el, nodeRect, scale)
     if (!box) return
 
@@ -292,7 +300,18 @@ function iconMarkup(el, nodeRect, scale) {
   )
 }
 
-/** 底图：<img src="data:..."> 转成 <image> */
+/** 解析 computed transform 里的旋转角（matrix 形式），非旋转变换返回 0 */
+function rotationOf(transform) {
+  if (!transform || transform === 'none') return 0
+  const matched = /matrix\(([^)]+)\)/.exec(transform)
+  if (!matched) return 0
+  const parts = matched[1].split(',').map(Number)
+  if (parts.length < 4) return 0
+  const angle = (Math.atan2(parts[1], parts[0]) * 180) / Math.PI
+  return Math.abs(angle) < 0.5 ? 0 : angle
+}
+
+/** 位图：<img> 转成 <image>，object-fit: contain 时按原图比例内缩居中 */
 function imageMarkup(el, nodeRect, scale) {
   const src = el.getAttribute('src')
   const box = boxOf(el, nodeRect, scale)
@@ -300,11 +319,35 @@ function imageMarkup(el, nodeRect, scale) {
   const style = window.getComputedStyle(el)
   const opacity = parseFloat(style.opacity)
 
-  return (
-    '<image x="' + box.x + '" y="' + box.y + '" width="' + box.width + '" height="' + box.height +
+  let rect = { x: box.x, y: box.y, width: box.width, height: box.height }
+  if (style.objectFit === 'contain' && el.naturalWidth && el.naturalHeight) {
+    const ratio = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight)
+    const fittedWidth = el.naturalWidth * ratio
+    const fittedHeight = el.naturalHeight * ratio
+    rect = {
+      x: box.x + (box.width - fittedWidth) / 2,
+      y: box.y + (box.height - fittedHeight) / 2,
+      width: fittedWidth,
+      height: fittedHeight
+    }
+  }
+
+  const image =
+    '<image x="' + num(rect.x) + '" y="' + num(rect.y) +
+    '" width="' + num(rect.width) + '" height="' + num(rect.height) +
     '" preserveAspectRatio="none" xlink:href="' + escapeXml(src) + '"' +
     (opacity >= 0 && opacity < 1 ? ' opacity="' + opacity + '"' : '') +
     '/>'
+
+  // 元件带旋转时绕盒子中心转，与画布上的效果对齐
+  const rotation = rotationOf(style.transform)
+  if (!rotation) return image
+
+  const centerX = num(box.x + box.width / 2)
+  const centerY = num(box.y + box.height / 2)
+  return (
+    '<g transform="translate(' + centerX + ',' + centerY + ') rotate(' + num(rotation) +
+    ') translate(-' + centerX + ',-' + centerY + ')">' + image + '</g>'
   )
 }
 

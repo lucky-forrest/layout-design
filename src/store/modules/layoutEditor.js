@@ -171,8 +171,9 @@ function applyElementProps(element, payload) {
   }
   if (typeof payload.locked !== 'undefined') element.locked = !!payload.locked
   if (payload.classes) element.classes = payload.classes
-  if (payload.styles) element.styles = payload.styles
-  if (payload.attrs) element.attrs = payload.attrs
+  // styles / attrs 按键合并：多选批量改某一项样式时，不能把元件已有的其他样式/属性整体清掉
+  if (payload.styles) element.styles = Object.assign({}, element.styles, payload.styles)
+  if (payload.attrs) element.attrs = Object.assign({}, element.attrs, payload.attrs)
 }
 
 /** 取出可参与计算的数值型坐标；'auto' / 百分比 / 非法值返回 null */

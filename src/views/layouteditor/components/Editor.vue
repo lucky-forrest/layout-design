@@ -155,6 +155,19 @@ dialog, dialog::backdrop {
 .vue-tooltip.tooltip .tooltip-arrow {
   border-color: #616161 !important;
 }
+/* vue-directive-tooltip 自带的样式表没有引入，“隐藏态”只切了类名，并没有真正隐藏。
+   提示节点挂到 body 后要等约 60ms 才由 Popper 重新定位，切到可见的那一帧坐标可能还是创建时的旧值；
+   这里补上：定位完成前不可见，再延迟一帧淡入（定位方式见 main.js 的 positionFixed） */
+.vue-tooltip.vue-tooltip-hidden {
+  visibility: hidden;
+}
+.vue-tooltip.vue-tooltip-visible {
+  animation: tooltip-fade-in 120ms ease-out 20ms both;
+}
+@keyframes tooltip-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /* recommended css code for vue-svgicon */
 .svg-icon {

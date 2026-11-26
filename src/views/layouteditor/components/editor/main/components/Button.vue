@@ -1,5 +1,5 @@
 <template>
-  <el-button type="primary" class="view-element">
+  <el-button :style="designerTextStyle" type="primary" class="view-element">
     {{ elemObj.primaryKey }}
   </el-button>
 </template>
