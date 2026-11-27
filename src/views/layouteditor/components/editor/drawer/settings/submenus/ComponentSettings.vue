@@ -14,11 +14,12 @@
         :color="sty['background-color']"
         label="背景颜色"
         @input="newColor => onStyleChanges('background-color', newColor)"/>
-      <slider
+      <number-field
         :value="sty['opacity'] || 1"
         label="不透明度"
         min="0"
         max="1"
+        step="0.01"
         @change="currentValue => onStyleChanges('opacity', currentValue)"/>
       <stack-order
         :z-index="z"
@@ -36,7 +37,7 @@
         <el-option label="左" value="-left"/>
         <el-option label="右" value="-right"/>
       </icon-select>
-      <slider
+      <number-field
         :value="parseInt(sty['border-radius']) || 0"
         label="圆角"
         min="0"
@@ -65,7 +66,7 @@
         <el-option label="外凸" value="outset"/>
         <el-option label="继承" value="inherit"/>
       </icon-select>
-      <slider
+      <number-field
         :value="parseInt(sty['border' + borderSelected + '-width']) || 0"
         label="边框宽度"
         min="0"
@@ -94,7 +95,7 @@
 <script>
 import cloneDeep from 'clone-deep'
 import MenuToggle from '@/views/layouteditor/components/editor/common/MenuToggle'
-import Slider from './controls/Slider'
+import NumberField from './controls/NumberField'
 import StackOrder from './controls/StackOrder'
 import DimPos from './controls/DimPos'
 import AlignTools from './controls/AlignTools'
@@ -103,7 +104,7 @@ import IconSelect from './controls/IconSelect'
 
 export default {
   name: 'ComponentSettings',
-  components: { MenuToggle, Slider, StackOrder, DimPos, AlignTools, ColorPicker, IconSelect },
+  components: { MenuToggle, NumberField, StackOrder, DimPos, AlignTools, ColorPicker, IconSelect },
   /* eslint-disable */
   props: ['height', 'width', 'top', 'left', 'bottom', 'right', 'zIndex', 'styles'],
   data: function() {

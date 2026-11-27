@@ -1,5 +1,5 @@
 <template>
-  <div class="view-element">
+  <div :style="srcImageFrameStyle" class="view-element">
     <el-tooltip :open-delay="300" placement="top" effect="light">
       <div slot="content">{{ elemObj.primaryKey }}</div>
       <img
@@ -7,6 +7,7 @@
         :src="srcImageUrl"
         :style="srcImageStyle"
         class="element-image"
+        @load="onSrcImageLoad"
       >
       <svgicon
         v-else-if="elemObj.attrs.src"

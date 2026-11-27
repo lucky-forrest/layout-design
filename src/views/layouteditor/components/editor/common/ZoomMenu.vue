@@ -1,7 +1,12 @@
 /* eslint-disable vue/require-default-prop */
 <template>
-  <div class="action-bar__wrapper">
-    <button v-tooltip.right="'放大'" :disabled="!canZoomIn" class="action-btn" @click="zoomIn">
+  <!-- 横向胶囊：网格吸附一组、缩放一组、快捷缩放一组，末尾是状态预览胶囊 -->
+  <div :class="['action-bar__wrapper', { 'action-bar__wrapper--simulating': isSimulating }]">
+    <grid-menu/>
+
+    <div class="action-bar__divider"/>
+
+    <button v-tooltip.top="'放大'" :disabled="!canZoomIn" class="action-btn" @click="zoomIn">
       <svgicon
         :color="canZoomIn ? '#fff' : 'rgba(255,255,255,.5)'"
         icon="system/editor/zoom_in"
@@ -12,7 +17,7 @@
 
     <div :key="Math.round(zoom * 100)" class="zoom-value">{{ Math.round(zoom * 100) + '%' }}</div>
 
-    <button v-tooltip.right="'缩小'" :disabled="!canZoomOut" class="action-btn" @click="zoomOut">
+    <button v-tooltip.top="'缩小'" :disabled="!canZoomOut" class="action-btn" @click="zoomOut">
       <svgicon
         :color="canZoomOut ? '#fff' : 'rgba(255,255,255,.5)'"
         icon="system/editor/zoom_out"
@@ -24,36 +29,47 @@
     <div class="action-bar__divider"/>
 
     <button
-      v-tooltip.right="'适应画布'"
+      v-tooltip.top="'适应画布'"
       class="action-btn action-btn--text"
       @click="$emit('fit')">
       适应
     </button>
 
     <button
-      v-tooltip.right="'实际大小 100%'"
+      v-tooltip.top="'实际大小 100%'"
       class="action-btn action-btn--text"
       @click="$emit('reset')">
       100%
     </button>
 
     <button
-      v-tooltip.right="hasSelection ? '缩放到选中元件' : '先选中元件再缩放到选中'"
+      v-tooltip.top="hasSelection ? '缩放到选中元件' : '先选中元件再缩放到选中'"
       :disabled="!hasSelection"
       class="action-btn action-btn--text"
       @click="hasSelection && $emit('zoomToSelection')">
       选中
     </button>
+
+    <div class="action-bar__divider"/>
+
+    <state-menu/>
   </div>
 </template>
 
 <script>
+import { mapState } from 'vuex'
 import '@/assets/design/icons/system/editor/zoom_in'
 import '@/assets/design/icons/system/editor/zoom_out'
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, clampZoom } from '@/helpers/zoom'
+import StateMenu from './StateMenu'
+import GridMenu from './GridMenu'
 
 export default {
   name: 'ZoomMenu',
+  components: {
+    GridMenu,
+    StateMenu
+  },
   props: {
     zoom: {
       type: Number,
@@ -70,6 +86,13 @@ export default {
     },
     canZoomOut() {
       return this.zoom > MIN_ZOOM
+    },
+    ...mapState({
+      previewState: state => state.layoutEditor.previewState
+    }),
+    /** 正在模拟报警/离线：画布上的配色不是交付配色 */
+    isSimulating() {
+      return !!this.previewState && this.previewState !== 'normal'
     }
   },
   methods: {
@@ -85,17 +108,22 @@ export default {
 
 <style scoped>
 .action-bar__wrapper {
-  width: 48px;
   z-index: 1000;
-  display: block;
+  display: flex;
   align-items: center;
+  padding: 4px 6px;
   box-sizing: border-box;
   background-color: rgba(0, 0, 0, 0.78);
   border-radius: 50px;
-  opacity: 0.25;
+  /* 静止态不能再淡：白字压在白色画布上要保住 4.5:1 的可读下限，0.75 实测约 5.4:1，给 11px 小字留了余量 */
+  opacity: 0.75;
   transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .action-bar__wrapper:hover {
+  opacity: 1;
+}
+/* 模拟报警/离线时整条常亮：提醒画布上的配色不是交付配色 */
+.action-bar__wrapper--simulating {
   opacity: 1;
 }
 
@@ -105,7 +133,7 @@ export default {
   min-width: 28px;
   min-height: 28px;
   padding: 1px;
-  margin: 6px 0;
+  margin: 0 2px;
   border-radius: 100%;
 
   background-color: transparent;
@@ -140,8 +168,11 @@ export default {
 }
 
 .action-btn--text {
+  width: auto;
   height: 26px;
-  margin: 3px 0;
+  padding: 0 8px;
+  margin: 0 2px;
+  border-radius: 13px;
   font-size: 11px;
   line-height: 24px;
   color: #fff;
@@ -151,13 +182,16 @@ export default {
 }
 
 .action-bar__divider {
-  width: 24px;
-  height: 1px;
-  margin: 6px auto;
+  flex-shrink: 0;
+  width: 1px;
+  height: 18px;
+  margin: 0 8px;
   background-color: rgba(255, 255, 255, 0.24);
 }
 
 .zoom-value {
+  min-width: 40px;
+  padding: 0 2px;
   text-align: center;
   color: #fff;
   font-size: small;

@@ -23,9 +23,6 @@
       :size="pageSize.height"
       :band="bandY"/>
 
-    <grid-menu class="grid-menu"/>
-    <state-menu class="state-menu"/>
-
     <div v-if="scaleLegend" :title="scaleLegend.title" class="scale-legend">
       <span :style="{ width: scaleLegend.px + 'px' }" class="scale-legend__bar"/>
       <span class="scale-legend__text">{{ scaleLegend.text }}</span>
@@ -95,8 +92,6 @@ import { exportNodeToPng } from '@/helpers/canvasExport'
 
 import ZoomMenu from '@/views/layouteditor/components/editor/common/ZoomMenu'
 import Ruler from '@/views/layouteditor/components/editor/common/Ruler'
-import GridMenu from '@/views/layouteditor/components/editor/common/GridMenu'
-import StateMenu from '@/views/layouteditor/components/editor/common/StateMenu'
 import resize from '@/views/layouteditor/components/mixins/resize'
 import notify from '@/views/layouteditor/components/mixins/notify'
 import Stage from './Stage'
@@ -109,9 +104,7 @@ export default {
   components: {
     Stage,
     ZoomMenu,
-    Ruler,
-    GridMenu,
-    StateMenu
+    Ruler
   },
   mixins: [resize, notify],
   data: function() {
@@ -131,7 +124,8 @@ export default {
       pages: state => (state ? state.layoutEditor.project.pages : []),
       zoom: state => state.layoutEditor.editorZoom,
       selectedElements: state => state.layoutEditor.selectedElements || [],
-      editorScopeId: state => state.layoutEditor.editorScopeId
+      editorScopeId: state => state.layoutEditor.editorScopeId,
+      previewState: state => state.layoutEditor.previewState
     }),
     ...mapGetters([getPageIndexById]),
 
@@ -478,20 +472,6 @@ export default {
   overflow: auto;
 }
 
-.grid-menu {
-  position: absolute;
-  top: 6px;
-  right: 24px;
-  z-index: 14;
-}
-
-.state-menu {
-  position: absolute;
-  top: 6px;
-  left: 34px;
-  z-index: 14;
-}
-
 .scale-legend {
   position: absolute;
   left: 34px;
@@ -541,17 +521,10 @@ export default {
   color: rgba(255, 255, 255, .62);
 }
 
-@media (max-width: 900px) {
-  .grid-menu {
-    display: none;
-  }
-}
-
 .zoom-menu {
   position: absolute;
   bottom: 50px;
   right: 24px;
-  padding: 0 6px;
 }
 
 .scope-bar {

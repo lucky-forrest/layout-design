@@ -1,23 +1,21 @@
 <template>
   <div class="grid-menu">
-    <el-tooltip :content="visible ? '隐藏网格' : '显示网格'" placement="bottom">
-      <button
-        :class="['grid-btn', { 'grid-btn--on': visible }]"
-        type="button"
-        @click="toggle('visible')">
-        网格
-      </button>
-    </el-tooltip>
-    <el-tooltip
-      content="拖动时自动吸附到相邻元件的边缘/中心线与网格线上；按住 Alt 可临时关闭"
-      placement="bottom">
-      <button
-        :class="['grid-btn', { 'grid-btn--on': snap }]"
-        type="button"
-        @click="toggle('snap')">
-        吸附
-      </button>
-    </el-tooltip>
+    <button
+      v-tooltip.top="visible ? '隐藏网格' : '显示网格'"
+      :class="['grid-btn', { 'grid-btn--on': visible }]"
+      :aria-pressed="visible ? 'true' : 'false'"
+      type="button"
+      @click="toggle('visible')">
+      网格
+    </button>
+    <button
+      v-tooltip.top="'拖动时自动吸附到相邻元件的边缘/中心线与网格线上；按住 Alt 可临时关闭'"
+      :class="['grid-btn', { 'grid-btn--on': snap }]"
+      :aria-pressed="snap ? 'true' : 'false'"
+      type="button"
+      @click="toggle('snap')">
+      吸附
+    </button>
     <el-select
       :value="size"
       class="grid-size"
@@ -73,59 +71,82 @@ export default {
 </script>
 
 <style scoped>
+/* 嵌在画布右下角那条深色工具条的最前一组：尺寸和配色跟着旁边的文字按钮走 */
 .grid-menu {
   display: flex;
   align-items: center;
-  padding: 2px 6px;
-  border: 1px solid #e0e4e4;
-  border-radius: 15px;
-  background-color: rgba(255, 255, 255, .92);
 }
 
 .grid-btn {
-  height: 20px;
+  height: 28px;
   padding: 0 8px;
-  margin: 0 1px;
+  margin: 0 2px;
   border: 0 none;
-  border-radius: 10px;
+  border-radius: 14px;
   background-color: transparent;
-  color: #6b7a7a;
-  font-size: 12px;
-  line-height: 20px;
+  color: #fff;
+  font-size: 11px;
+  line-height: 24px;
   cursor: pointer;
+  user-select: none;
   outline: none;
-  transition: background-color .15s ease, transform .12s cubic-bezier(.4, 0, .2, 1);
+  transition: background-color .15s ease;
 }
 
 .grid-btn:hover {
-  background-color: rgba(43, 106, 115, .08);
+  background-color: rgba(238, 238, 238, 0.12);
 }
 
 .grid-btn:active {
-  transform: scale(.94);
+  background-color: rgba(238, 238, 238, 0.38);
 }
 
 .grid-btn:focus-visible {
-  outline: 2px solid #2b6a73;
-  outline-offset: 1px;
+  outline: 2px solid rgba(255, 255, 255, .9);
+  outline-offset: 2px;
 }
 
-.grid-btn--on {
-  background-color: rgba(43, 106, 115, .12);
-  color: #2b6a73;
+/* 开启：亮起浅色底，和末尾的状态预览胶囊同一个语言 */
+.grid-btn--on,
+.grid-btn--on:hover {
+  background-color: rgba(255, 255, 255, .14);
   font-weight: 600;
 }
 
-.grid-size {
-  width: 76px;
-  margin-left: 4px;
+.grid-btn--on:hover {
+  background-color: rgba(255, 255, 255, .22);
 }
 
+.grid-size {
+  width: 64px;
+  margin: 0 2px 0 4px;
+}
+
+/* 深色胶囊里不画输入框的边，只留白字和箭头 */
 .grid-size >>> .el-input__inner {
-  height: 22px;
-  line-height: 22px;
-  padding: 0 20px 0 6px;
-  border-radius: 11px;
-  font-size: 12px;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 22px 0 8px;
+  border: 0 none;
+  border-radius: 14px;
+  background-color: transparent;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+
+.grid-size >>> .el-input__inner:hover {
+  background-color: rgba(238, 238, 238, 0.12);
+}
+
+.grid-size >>> .el-input__inner:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, .9);
+  outline-offset: 2px;
+}
+
+.grid-size >>> .el-select__caret {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
 }
 </style>

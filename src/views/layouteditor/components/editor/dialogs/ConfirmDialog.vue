@@ -78,11 +78,19 @@ export default {
   width: 100%;
 }
 
+/* 「清空」排在 DOM 首位，弹框打开时焦点才会落在它上面；再用 row-reverse 把它换到右侧。
+   左右内边距与标题/正文一致，按钮右边缘和正文右边缘对齐 */
 .confirm-dialog__actions {
-  padding: 8px 8px 8px 24px;
+  padding: 8px 24px;
   display: flex;
   flex-direction: row-reverse;
   flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* 反向排列时，Element 默认加在相邻按钮左侧的间距会落到行首，去掉，间距由 gap 提供 */
+.confirm-dialog__actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 .confirm-dialog__delete-btn {

@@ -28,6 +28,13 @@ export const IMAGE_MAX_EDGE = 256
 /** 原始文件体积上限，超过直接拒绝，避免解码时占满内存 */
 export const IMAGE_MAX_FILE_BYTES = 20 * 1024 * 1024
 
+/**
+ * 元件背景图的压缩预算：背景会铺在比图标大得多的元件上，
+ * 沿用图标位的 256px 会发糊，所以分辨率与体积都放宽一档
+ */
+export const BACKGROUND_MAX_EDGE = 1024
+export const BACKGROUND_MAX_BYTES = 400 * 1024
+
 /** 该取值是不是「图片地址」（dataURL、在线/本地路径，或图片扩展名的裸文件名） */
 export function isImageUrl(src) {
   if (typeof src !== 'string') return false
@@ -54,6 +61,34 @@ export function isDataUrl(src) {
 }
 
 /**
+ * 内嵌图片的体积文案（1.2 MB / 86 KB）。
+ * @param {string} src : dataURL
+ * @return {string} : 不是 dataURL 时返回空串
+ */
+export function dataUrlSizeLabel(src) {
+  if (!isDataUrl(src)) return ''
+  // Base64 每 4 个字符解码出 3 个字节，结尾的 = 是补位
+  const body = src.slice(src.indexOf(',') + 1)
+  const padding = body.slice(-2).replace(/[^=]/g, '').length
+  const bytes = Math.max(0, Math.floor((body.length * 3) / 4) - padding)
+  if (!bytes) return ''
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB'
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB'
+}
+
+/**
+ * 读取图片的原始尺寸。
+ * @param {string} src : 图片地址（含 dataURL）
+ * @return {Promise<?{width: number, height: number}>} : 解码失败时得到 null
+ */
+export function getImageNaturalSize(src) {
+  if (!src) return Promise.resolve(null)
+  return loadImage(src)
+    .then(img => ({ width: img.naturalWidth, height: img.naturalHeight }))
+    .catch(() => null)
+}
+
+/**
  * 图片位来源分类，供属性面板显示来源标签。
  *
  * @param {string} src : attrs.src / attrs.backgroundImage 的值
@@ -64,6 +99,18 @@ export function imageKind(src) {
   if (isDataUrl(src)) return 'data'
   if (isImageUrl(src)) return 'url'
   return 'builtin'
+}
+
+/**
+ * 是不是随包内置的图片：webpack 打进 static/img 的那些，以及历史模板里存的裸文件名。
+ * 内置的多是设备示意图，默认要整张看得见；本地上传 / 在线图片默认铺满。
+ */
+export function isBuiltinImage(src) {
+  if (typeof src !== 'string') return false
+  const value = src.trim()
+  if (!value || isDataUrl(value) || /^(https?:|\/\/)/i.test(value)) return false
+  // 打包路径（生产环境可能带 publicPath 前缀），或没有协议、没有目录的裸文件名
+  return /\/static\/img\//i.test(value) || !IMAGE_URL_PATTERN.test(value)
 }
 
 /** 解码图片；失败时抛可读错误，交给调用方提示 */

@@ -21,13 +21,16 @@
     @undo="$root.$emit('undo')"
     @redo="$root.$emit('redo')"
   >
-    <img
+    <div
       v-if="pageBackground"
-      :src="pageBackground.src"
-      :style="backgroundStyle"
-      :class="{ 'stage-bg': true }"
-      data-stage-bg="true"
-      alt="">
+      class="stage-bg">
+      <img
+        :src="pageBackground.src"
+        :style="backgroundStyle"
+        class="stage-bg__img"
+        data-stage-bg="true"
+        alt="">
+    </div>
     <stage-el v-for="element in page.children" :key="element.id" :elem="element" />
     <link-layer :page="page" :zoom="zoom"/>
   </mr-container>
@@ -138,22 +141,40 @@ export default {
       return bg && bg.src ? bg : null
     },
 
+    /** 是否铺满画布：旧工程的底图没有 fit 字段，同样按铺满处理 */
+    backgroundFills() {
+      const bg = this.pageBackground
+      return !bg || bg.fit !== 'custom'
+    },
+
     backgroundStyle() {
       const bg = this.pageBackground
       if (!bg) return {}
 
-      return {
+      const baseStyle = {
         position: 'absolute',
+        opacity: typeof bg.opacity === 'number' ? bg.opacity : 1
+      }
+      // 铺满：撑满整块画布，等比放大到盖满后居中裁切——不重复、不变形
+      if (this.backgroundFills) {
+        return Object.assign(baseStyle, {
+          left: '0',
+          top: '0',
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: 'center'
+        })
+      }
+      // 自定义：按填写的宽度、位置、旋转摆放
+      return Object.assign(baseStyle, {
         left: (Number(bg.x) || 0) + 'px',
         top: (Number(bg.y) || 0) + 'px',
         width: (Number(bg.width) || 0) + 'px',
         height: 'auto',
-        opacity: typeof bg.opacity === 'number' ? bg.opacity : 1,
         transform: 'rotate(' + (Number(bg.rotate) || 0) + 'deg)',
-        transformOrigin: 'top left',
-        pointerEvents: 'none',
-        userSelect: 'none'
-      }
+        transformOrigin: 'top left'
+      })
     },
 
     ...mapState({
@@ -539,8 +560,21 @@ html.droppable * {
     0 3px 1px -2px rgba(0, 0, 0, 0.2); */
 }
 
-/* 底图垫在最下层，永远不接收鼠标事件 */
+/* 底图层：与页面内容区等大，垫在最下层，永远不接收鼠标事件；
+   伸出页面的部分裁掉，与导出成图的范围一致 */
 .stage-bg {
+  position: absolute;
   z-index: 0;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-bg__img {
+  display: block;
+  user-select: none;
 }
 </style>

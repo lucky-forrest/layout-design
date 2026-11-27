@@ -5,6 +5,7 @@ import MrEl from '@/views/layouteditor/components/editor/common/mr-vue/MrEl'
 import { _clearSelectedElements, _addSelectedElement, _removeSelectedElement } from '@/store/types'
 import { elementLabel } from '@/helpers/nodeInfo'
 import notify from '@/views/layouteditor/components/mixins/notify'
+import { isBuiltinImage } from '@/helpers/imageSource'
 import { mapState, mapMutations } from 'vuex'
 
 function resolveBgImageUrl(url) {
@@ -37,9 +38,19 @@ export default {
       // dataURL / http(s) / 协议相对 // / 绝对路径 / 以 ./ ../ 开头的相对路径原样使用；
       // 历史模板存的裸文件名补 static/img 前缀，避免生产 publicPath 下拼成错误路径
       styles.backgroundImage = `url("${resolveBgImageUrl(rawBg)}")`
-      styles.backgroundSize = 'contain'
       styles.backgroundRepeat = 'no-repeat'
-      styles.backgroundPosition = 'bottom'
+      // 显示方式与画布底图同一口径，不重复、不变形；没填过时按图片来源取默认：
+      // 本地上传 / 在线图片铺满元件（等比放大到盖满、居中裁切），
+      // 内置设备示意图整张显示、贴底对齐（示意图长宽比与元件差得多，铺满会被裁得认不出来）
+      const fit = elementO.attrs.backgroundFit
+      const contain = fit ? fit === 'contain' : isBuiltinImage(rawBg)
+      if (contain) {
+        styles.backgroundSize = 'contain'
+        styles.backgroundPosition = 'bottom'
+      } else {
+        styles.backgroundSize = 'cover'
+        styles.backgroundPosition = 'center'
+      }
     }
     // 圆角与裁剪路径同时生效：外层用 border-radius + overflow 裁圆角，内层用 clip-path 裁路径，
     // 两层叠加的结果即「在圆角基础上做路径裁剪」，路径伸出圆角的部分会被外层裁掉

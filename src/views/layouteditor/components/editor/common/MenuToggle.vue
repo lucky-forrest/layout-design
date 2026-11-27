@@ -10,7 +10,9 @@
         color="#737373"/>
     </div>
     <div ref="content" :class="{'is-closed': isClosed}" :style="elStyle" class="menu-toggle__content">
-      <slot/>
+      <div ref="inner" class="menu-toggle__inner">
+        <slot/>
+      </div>
     </div>
   </div>
 </template>
@@ -41,15 +43,33 @@ export default {
   },
   mounted: function() {
     this.$nextTick(function() {
-      this.maxHeight = window.getComputedStyle(this.$refs.content)['height']
+      this.measureContent()
       this.isClosed = this.startClosed
     })
+
+    // 面板内容会随操作增减（底图上传后才出现设置项、切换显示方式会增减属性行），
+    // 高度要跟着内容走，否则超出挂载时高度的部分会被 max-height 裁掉。
+    // 观察内层：外层被 max-height 限住后自身尺寸不再变化，量不到内容的增长
+    if (window.ResizeObserver) {
+      this.contentObserver = new ResizeObserver(this.measureContent)
+      this.contentObserver.observe(this.$refs.inner)
+    }
+  },
+  beforeDestroy: function() {
+    if (this.contentObserver) this.contentObserver.disconnect()
+  },
+  // 不支持 ResizeObserver 时退回「每次重渲染后重量一次」
+  updated: function() {
+    if (!this.contentObserver) this.measureContent()
   },
   methods: {
+    /** 展开后的高度上限取内容当前的真实高度；收起时内容被裁，要用 scrollHeight 才量得到 */
+    measureContent() {
+      const content = this.$refs.content
+      if (content) this.maxHeight = content.scrollHeight + 'px'
+    },
     toggleMenu() {
-      if (!this.isClosed) {
-        this.maxHeight = window.getComputedStyle(this.$refs.content)['height']
-      }
+      this.measureContent()
 
       this.isClosed = !this.isClosed
       this.isClosed ? this.$emit('closed') : this.$emit('opened')

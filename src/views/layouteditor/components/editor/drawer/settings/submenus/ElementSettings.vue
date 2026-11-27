@@ -91,7 +91,7 @@
         label="对齐"
         @change="newValue => onStyleChanges('text-align', newValue)"
       />
-      <slider
+      <number-field
         v-if="['custom-text', 'custom-button', 'dynamictags'].includes(type)"
         :value="parseInt(sty['font-size']) || 16"
         label="字号"
@@ -168,22 +168,19 @@
     <menu-toggle :hidden="!att.hasOwnProperty('src')" menu-header="图片">
       <div class="image-panel">
         <!-- 当前自定义图片：缩略图 + 来源 + 体积 + 移除 -->
-        <div v-if="customImageSrc" class="image-current">
-          <el-image
-            :src="customImageSrc"
-            :fit="'contain'"
-            class="image-current__thumb"
-          />
-          <div class="image-current__meta">
-            <span class="image-current__tag">{{ isDataUrl(customImageSrc) ? '本地上传' : '在线图片' }}</span>
-            <span class="image-current__size">{{ customImageSize }}</span>
-          </div>
-          <button
-            type="button"
-            class="image-current__remove"
-            @click="clearCustomImage"
-          >移除</button>
-        </div>
+        <image-current-card
+          v-if="customImageSrc"
+          :src="customImageSrc"
+          :tag="isDataUrl(customImageSrc) ? '本地上传' : '在线图片'"
+          :meta="customImageSize"
+          @remove="clearCustomImage"/>
+
+        <image-dropzone
+          :busy="uploadingTarget === 'src'"
+          :hint="'最长边 ' + imageMaxEdge + 'px、内嵌 ≤' + imageMaxKb + 'KB'"
+          label="上传本地图片，自动压缩后内嵌"
+          @pick-file="applyLocalFile($event, 'src')"/>
+        <p v-if="isStateBound" class="image-panel__hint image-panel__hint--tight">透明底才能透出状态色</p>
 
         <p class="image-panel__label">{{ customImageSrc ? '内置图标 · 点击可切回' : '内置图标' }}</p>
         <div class="icon-grid">
@@ -201,24 +198,6 @@
           </button>
         </div>
 
-        <div
-          :class="['image-drop', { 'is-dragover': imageDragover, 'is-busy': uploadingImage }]"
-          role="button"
-          tabindex="0"
-          aria-label="上传本地图片，自动压缩后内嵌"
-          @click="pickLocalImage"
-          @keydown.enter.prevent="pickLocalImage"
-          @keydown.space.prevent="pickLocalImage"
-          @dragover.prevent="onImageDragOver"
-          @dragleave.prevent="onImageDragLeave"
-          @drop.prevent="onImageDrop"
-        >
-          <i :class="uploadingImage ? 'el-icon-loading' : 'el-icon-upload2'" class="image-drop__icon"/>
-          <span class="image-drop__text">{{ uploadingImage ? '正在压缩图片…' : '上传本地图片' }}</span>
-          <span class="image-drop__hint">最长边 {{ imageMaxEdge }}px、内嵌 ≤{{ imageMaxKb }}KB</span>
-        </div>
-        <p v-if="isStateBound" class="image-panel__hint image-panel__hint--tight">透明底才能透出状态色</p>
-
         <p class="image-panel__label">在线图片地址</p>
         <el-input
           v-model="onlineUrl"
@@ -235,15 +214,6 @@
           />
         </el-input>
         <p v-if="isStateBound" class="image-panel__hint">在线图无法检测透明底</p>
-
-        <input
-          ref="imageFileInput"
-          type="file"
-          accept="image/*"
-          aria-hidden="true"
-          class="image-file-input"
-          @change="onLocalImageChange"
-        >
       </div>
       <div class="setting-row setting-row--last">
         <span class="setting-label">旋转</span>
@@ -253,6 +223,7 @@
           :min="-360"
           :max="360"
           :precision="0"
+          controls-position="right"
           class="setting-row__control"
           @change="currentValue => onAttrsChanges('rotate', currentValue)"
         />
@@ -278,11 +249,12 @@
         :z-index="z"
         @change="newValue => emitChanges('zIndex', newValue)"
       />
-      <slider
+      <number-field
         :value="sty['opacity'] || 1"
         label="不透明度"
         min="0"
         max="1"
+        step="0.01"
         @change="currentValue => onStyleChanges('opacity', currentValue)"
       />
     </menu-toggle>
@@ -290,22 +262,54 @@
       :hidden="!showBgImagePanel"
       menu-header="背景图片"
     >
-      <ul class="flex-container">
-        <li
-          v-tooltip="item.name"
-          v-for="(item, index) in imageList"
-          :key="index"
-          class="img-item"
-          @click="onAttrsChanges('backgroundImage', item.path)"
-        >
-          <el-image
-            :src="item.path"
-            :alt="item.name"
-            :fit="'scale-down'"
-            style="width:100%;height:100%;"
-          />
-        </li>
-      </ul>
+      <template v-if="elemBgImage">
+        <div class="image-panel">
+          <!-- 当前背景：缩略图 + 来源 + 移除 -->
+          <image-current-card
+            :src="resolveImageUrl(elemBgImage)"
+            :tag="bgImageTag"
+            :meta="bgImageMeta"
+            @remove="clearBackgroundImage"/>
+        </div>
+        <!-- 显示方式：与画布底图同一个控件；默认按图片来源——内置图完整显示，本地图铺满 -->
+        <fit-switch
+          :value="bgFit"
+          :options="bgFitOptions"
+          @change="onBackgroundFitChange"/>
+        <p class="setting-hint">{{ bgFitHint }}</p>
+      </template>
+      <div class="image-panel">
+        <image-dropzone
+          :busy="uploadingTarget === 'backgroundImage'"
+          :hint="'最长边 ' + bgMaxEdge + 'px、内嵌 ≤' + bgMaxKb + 'KB'"
+          label="上传本地图片作为背景，自动压缩后内嵌"
+          @pick-file="applyLocalFile($event, 'backgroundImage')"/>
+        <p
+          v-if="isStateBound"
+          class="image-panel__hint image-panel__hint--tight"
+        >不透明的背景图会盖住状态色，建议用透明底 PNG</p>
+
+        <p class="image-panel__label">{{ elemBgImage ? '内置图片 · 点击可更换' : '内置图片' }}</p>
+        <div class="bg-grid">
+          <button
+            v-tooltip="item.name"
+            v-for="(item, index) in imageList"
+            :key="index"
+            :aria-label="item.name"
+            :aria-pressed="bgImageItem === item ? 'true' : 'false'"
+            :class="['bg-cell', { 'is-active': bgImageItem === item }]"
+            type="button"
+            @click="onAttrsChanges('backgroundImage', item.path)"
+          >
+            <el-image
+              :src="item.path"
+              :alt="item.name"
+              :fit="'contain'"
+              class="bg-cell__img"
+            />
+          </button>
+        </div>
+      </div>
     </menu-toggle>
     <menu-toggle menu-header="边框">
       <icon-select
@@ -319,7 +323,7 @@
         <el-option label="左" value="-left"/>
         <el-option label="右" value="-right"/>
       </icon-select>
-      <slider
+      <number-field
         :value="parseInt(sty['border-radius']) || 0"
         label="圆角"
         min="0"
@@ -348,7 +352,7 @@
         <el-option label="外凸" value="outset"/>
         <el-option label="继承" value="inherit"/>
       </icon-select>
-      <slider
+      <number-field
         :value="parseInt(sty['border' + borderSelected + '-width']) || 0"
         label="边框宽度"
         min="0"
@@ -386,7 +390,10 @@ import FontStyle from './controls/FontStyle'
 import '@/assets/design/icons/equipment/index'
 import iconList from '@/assets/design/unit-port'
 import DimPos from './controls/DimPos'
-import Slider from './controls/Slider'
+import NumberField from './controls/NumberField'
+import ImageDropzone from './controls/ImageDropzone'
+import ImageCurrentCard from './controls/ImageCurrentCard'
+import FitSwitch from './controls/FitSwitch'
 import cloneDeep from 'clone-deep'
 import { mapActions, mapState } from 'vuex'
 import { setElementsFlag } from '@/store/types'
@@ -394,9 +401,14 @@ import notify from '@/views/layouteditor/components/mixins/notify'
 import {
   isImageUrl,
   isDataUrl,
+  isBuiltinImage,
+  resolveImageUrl,
+  dataUrlSizeLabel,
   compressImageFile,
   IMAGE_MAX_BYTES,
-  IMAGE_MAX_EDGE
+  IMAGE_MAX_EDGE,
+  BACKGROUND_MAX_BYTES,
+  BACKGROUND_MAX_EDGE
 } from '@/helpers/imageSource'
 
 const iconReqest = require.context(
@@ -421,12 +433,22 @@ const requireAll = (requireContext, floder) => {
     })
     .filter(({ path }) => path.includes('/static'))
 }
+
+/** 背景图的压缩预算：比图标位大得多，分辨率与体积都放宽一档 */
+const BACKGROUND_IMAGE_OPTIONS = {
+  maxEdge: BACKGROUND_MAX_EDGE,
+  maxBytes: BACKGROUND_MAX_BYTES
+}
+
 export default {
   name: 'ElementSettings',
   components: {
     Playground,
     MenuToggle,
-    Slider,
+    NumberField,
+    ImageDropzone,
+    ImageCurrentCard,
+    FitSwitch,
     IconSelect,
     ColorPicker,
     StackOrder,
@@ -469,11 +491,17 @@ export default {
       iconList: iconList,
       pageGlobal: window.config,
       imageList: requireAll(iconReqest, "equipment"),
-      // 图片位：本地图片压缩参数 + 在线地址输入框（回填当前外链，输入中不写回 attrs）
-      uploadingImage: false,
-      imageDragover: false,
+      // 本地图片的压缩预算：图片位与背景图各一档
       imageMaxKb: Math.round(IMAGE_MAX_BYTES / 1024),
       imageMaxEdge: IMAGE_MAX_EDGE,
+      bgMaxKb: Math.round(BACKGROUND_MAX_BYTES / 1024),
+      bgMaxEdge: BACKGROUND_MAX_EDGE,
+      bgFitOptions: [
+        { value: "cover", label: "铺满元件" },
+        { value: "contain", label: "完整显示" }
+      ],
+      // 正在处理的上传目标：'' 空闲，'src' 图片位，'backgroundImage' 背景图
+      uploadingTarget: '',
       onlineUrl: (this.attrs && isImageUrl(this.attrs.src) && !isDataUrl(this.attrs.src))
         ? String(this.attrs.src).trim()
         : ""
@@ -545,8 +573,42 @@ export default {
     customImageSize() {
       const src = this.customImageSrc
       if (!src) return ''
-      if (isDataUrl(src)) return `内嵌 ${Math.max(1, Math.round(src.length / 1024))}KB`
+      if (isDataUrl(src)) return '内嵌 ' + dataUrlSizeLabel(src)
       return '外链'
+    },
+    // 背景图当前取值：内置图片路径 / 内嵌 dataURL / 在线地址
+    elemBgImage() {
+      return this.att && typeof this.att.backgroundImage === 'string' ? this.att.backgroundImage.trim() : ''
+    },
+    // 背景图对应的内置图片项；历史模板里存的是裸文件名，按文件名再认一次
+    bgImageItem() {
+      const value = this.elemBgImage
+      if (!value) return null
+      return this.imageList.find(
+        item => item.path === value || item.name + '.' + item.extName === value
+      ) || null
+    },
+    bgImageTag() {
+      if (!this.elemBgImage) return ''
+      if (isDataUrl(this.elemBgImage)) return '本地上传'
+      return this.bgImageItem ? '内置图片' : '在线图片'
+    },
+    // 背景图的说明文字：内嵌体积 / 内置图片名
+    bgImageMeta() {
+      if (!this.elemBgImage) return ''
+      if (isDataUrl(this.elemBgImage)) return '内嵌 ' + dataUrlSizeLabel(this.elemBgImage)
+      return this.bgImageItem ? this.bgImageItem.name : ''
+    },
+    // 背景图显示方式：没填过时按图片来源取默认——内置设备示意图完整显示，本地上传 / 在线图片铺满
+    bgFit() {
+      const fit = this.att && this.att.backgroundFit;
+      if (fit === 'contain' || fit === 'cover') return fit;
+      return isBuiltinImage(this.elemBgImage) ? 'contain' : 'cover';
+    },
+    bgFitHint() {
+      return this.bgFit === 'contain'
+        ? '整张背景图都显示在元件内，贴底对齐，不重复、不变形。'
+        : '背景图等比放大铺满元件，多出的部分居中裁切，不重复、不变形。'
     },
     ...mapState({
       selectedElements: state => state.layoutEditor.selectedElements || []
@@ -596,6 +658,7 @@ export default {
       this.onAttrsChanges("children", children);
     },
     isDataUrl,
+    resolveImageUrl,
     /** 内置图标的可读名：去掉 equipment/ 前缀，用于 tooltip 与无障碍标签 */
     iconTitle(item) {
       return String(item).replace("layout-", "");
@@ -605,69 +668,54 @@ export default {
       const src = this.elemSrc.trim();
       this.onlineUrl = src && isImageUrl(src) && !isDataUrl(src) ? src : "";
     },
-    /** 点「上传图片」触发隐藏的 file input */
-    pickLocalImage() {
-      const input = this.$refs.imageFileInput;
-      if (input) input.click();
-    },
-    /** 拖拽进入/离开上传区：只做高亮，真正的文件在 drop 时读取 */
-    onImageDragOver() {
-      if (this.uploadingImage) return;
-      this.imageDragover = true;
-    },
-    onImageDragLeave() {
-      this.imageDragover = false;
-    },
-    onImageDrop(event) {
-      this.imageDragover = false;
-      if (this.uploadingImage) return;
-      const files = (event && event.dataTransfer && event.dataTransfer.files) || [];
-      this.applyLocalFile(files[0]);
-    },
-    /** 本地图片：压缩成 dataURL 后写回 attrs.src，失败时按原因提示 */
-    async onLocalImageChange(event) {
-      const files = (event && event.target && event.target.files) || [];
-      const file = files[0];
-      // 清空 value，让同一张图能连续选择两次
-      if (event && event.target) event.target.value = "";
-      this.applyLocalFile(file);
-    },
-    /** 统一处理 file input 与拖放来的文件 */
-    async applyLocalFile(file) {
-      if (!file) return;
+    /**
+     * 处理上传区交来的文件（点击选图与拖拽放图走同一条路）。
+     * target 是写入的属性：'src' 图片位，'backgroundImage' 背景图。
+     */
+    async applyLocalFile(file, target) {
+      if (!file || this.uploadingTarget) return;
       if (!/^image\//i.test(file.type || "")) {
         this.notifyWarning("请选择图片文件");
         return;
       }
 
-      this.uploadingImage = true;
+      const isBackground = target === "backgroundImage";
+      this.uploadingTarget = target;
       try {
-        const compressed = await compressImageFile(file, {
-          maxEdge: IMAGE_MAX_EDGE,
-          maxBytes: IMAGE_MAX_BYTES
-        });
+        const compressed = await compressImageFile(
+          file,
+          isBackground ? BACKGROUND_IMAGE_OPTIONS : undefined
+        );
         // 状态绑定元件的底色就是状态色，不透明图会把状态盖住，先问一次再用
         if (!compressed.hasAlpha && this.isStateBound) {
-          const accepted = await this.confirmOpaqueImage();
+          const accepted = await this.confirmOpaqueImage(
+            isBackground
+              ? "这张背景图没有透明区域，会盖住整个元件的状态色（正常/报警靠底色区分）。建议换成透明底 PNG。"
+              : undefined
+          );
           if (!accepted) {
             this.notifyWarning("已取消，当前图片未替换");
             return;
           }
         }
-        this.onAttrsChanges("src", compressed.dataUrl);
+        this.onAttrsChanges(target, compressed.dataUrl);
+        const sizeText = `${Math.max(1, Math.round(compressed.bytes / 1024))}KB`;
         this.notifySuccess(
-          `已使用本地图片（${compressed.width}×${compressed.height}，内嵌 ${Math.max(1, Math.round(compressed.bytes / 1024))}KB）`
+          isBackground
+            ? `已用作背景图（${compressed.width}×${compressed.height}，内嵌 ${sizeText}）`
+            : `已使用本地图片（${compressed.width}×${compressed.height}，内嵌 ${sizeText}）`
         );
       } catch (error) {
         this.notifyWarning((error && error.message) || "图片处理失败");
       } finally {
-        this.uploadingImage = false;
+        this.uploadingTarget = "";
       }
     },
-    /** 不透明图在状态绑定元件上的二次确认 */
-    confirmOpaqueImage() {
+    /** 不透明图在状态绑定元件上的二次确认；message 留空时用图片位的说法 */
+    confirmOpaqueImage(message) {
       return this.$confirm(
-        "这张图没有透明区域，会盖住元件底部的状态色（正常/报警靠底色区分）。建议换成透明底 PNG。",
+        message ||
+          "这张图没有透明区域，会盖住元件底部的状态色（正常/报警靠底色区分）。建议换成透明底 PNG。",
         "图片不透明",
         {
           confirmButtonText: "仍然使用",
@@ -694,6 +742,16 @@ export default {
     clearCustomImage() {
       this.onAttrsChanges("src", "");
       this.notifySuccess("已移除自定义图片");
+    },
+    /** 移除背景图：清空 backgroundImage 和显示方式，下次换图按图片来源重新取默认 */
+    clearBackgroundImage() {
+      this.att.backgroundImage = "";
+      this.att.backgroundFit = "";
+      this.emitChanges("attrs", this.att);
+      this.notifySuccess("已移除背景图，可用 Ctrl+Z 撤销");
+    },
+    onBackgroundFitChange(fit) {
+      this.onAttrsChanges("backgroundFit", fit);
     },
     getPointsBycss,
     ...mapActions([setElementsFlag])
@@ -773,20 +831,48 @@ export default {
   }
 }
 
-.flex-container {
-  display: flex;
-  flex-flow: row wrap;
-  padding: 10px 20px;
-  list-style: none;
+/* 内置背景图：2 列格子（内置图多为横向的设备图），边框常驻避免 hover 抖动，选中态与图标格一致 */
+.bg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+}
 
-  .img-item {
-    width: 45%;
-    height: 80px;
-    padding: 5px;
-    &:hover {
-      box-shadow: 0px 0px 5px 1px #000;
-    }
+.bg-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 5px;
+  border: 1px solid #e4ebec;
+  border-radius: 4px;
+  background: #f4f7f7;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+
+  &:hover {
+    border-color: #b9cdd0;
+    background: #eaf2f3;
   }
+
+  &.is-active {
+    border-color: #2b6a73;
+    background: #eef4f5;
+    box-shadow: 0 0 0 2px rgba(43, 106, 115, 0.14);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #2b6a73;
+    outline-offset: 1px;
+  }
+}
+
+.bg-cell__img {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* 图片位：分组标签 + 图标网格 + 上传区 + 在线地址 + 当前图片预览 */
@@ -857,140 +943,6 @@ export default {
   margin: -8px 0 14px;
 }
 
-/* 上传区：整块可点可拖，比单个按钮的目标面积更大 */
-.image-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  height: 72px;
-  margin-bottom: 14px;
-  border: 1px dashed #cfdadb;
-  border-radius: 6px;
-  background: #fafcfc;
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
-
-  &:hover {
-    border-color: #2b6a73;
-    background: #f2f7f8;
-  }
-
-  &.is-dragover {
-    border-color: #2b6a73;
-    border-style: solid;
-    background: #e8f1f2;
-  }
-
-  &.is-busy {
-    border-style: solid;
-    border-color: #d5e2e4;
-    background: #fafafa;
-    cursor: default;
-  }
-
-  &:focus-visible {
-    outline: 2px solid #2b6a73;
-    outline-offset: 1px;
-  }
-}
-
-.image-drop__icon {
-  font-size: 18px;
-  line-height: 20px;
-  color: #2b6a73;
-}
-
-.image-drop__text {
-  font-size: 12px;
-  line-height: 17px;
-  color: #3f4a4b;
-}
-
-.image-drop__hint {
-  font-size: 11px;
-  line-height: 15px;
-  color: #8b9696;
-}
-
-/* 当前图片：缩略图 + 来源标签 + 体积 + 移除 */
-.image-current {
-  display: flex;
-  align-items: center;
-  padding: 6px;
-  margin-bottom: 14px;
-  border: 1px solid #e3e3e3;
-  border-radius: 6px;
-  background: #fafafa;
-}
-
-.image-current__thumb {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #e6e9e9;
-  border-radius: 3px;
-  /* 棋盘格底：透明区域一眼可辨，不透明图会整块盖住 */
-  background-color: #fff;
-  background-image:
-    linear-gradient(45deg, #e2e8e8 25%, transparent 25%),
-    linear-gradient(-45deg, #e2e8e8 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e2e8e8 75%),
-    linear-gradient(-45deg, transparent 75%, #e2e8e8 75%);
-  background-size: 10px 10px;
-  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
-  overflow: hidden;
-}
-
-.image-current__meta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  margin-left: 8px;
-  overflow: hidden;
-}
-
-.image-current__tag {
-  flex: 0 0 auto;
-  padding: 0 5px;
-  border-radius: 3px;
-  background: #eef4f5;
-  color: #2b6a73;
-  font-size: 11px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.image-current__size {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  line-height: 14px;
-  color: #8b9696;
-}
-
-.image-current__remove {
-  flex: 0 0 auto;
-  margin-left: 8px;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  font-size: 11px;
-  line-height: 16px;
-  color: #c24648;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
 /* 旋转行收尾，与上方图片配置留出分组间距 */
 .setting-row--last {
   margin-top: 16px;
@@ -999,10 +951,6 @@ export default {
 
 .setting-row > .el-button {
   flex: 0 0 auto;
-}
-
-.image-file-input {
-  display: none;
 }
 </style>
 

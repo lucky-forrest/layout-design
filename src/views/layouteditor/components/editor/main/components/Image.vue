@@ -1,10 +1,11 @@
 <template>
-  <div class="view-element">
+  <div :style="srcImageFrameStyle" class="view-element">
     <img
       v-if="srcIsImage"
       :src="srcImageUrl"
       :style="srcImageStyle"
       class="element-image"
+      @load="onSrcImageLoad"
     >
     <svgicon
       v-else-if="elemObj.attrs.src"

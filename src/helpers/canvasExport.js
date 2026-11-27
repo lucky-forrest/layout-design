@@ -21,6 +21,9 @@ const SKIP_SELECTOR = [
   '.link-layer__tips'
 ].join(',')
 
+/** clipPath 的流水号，保证同一张导出图里 id 不重复 */
+let clipSeq = 0
+
 /** 复位单色：把 empty 视作透明 */
 function solid(color) {
   if (!color || color === 'transparent') return ''
@@ -59,7 +62,7 @@ export function buildExportSvg(node, options) {
   // 底图（dataURL，不污染画布），按导出设置决定去留
   if (opts.withBackground !== false) {
     const bgImage = node.querySelector('[data-stage-bg]')
-    if (bgImage) body.push(imageMarkup(bgImage, nodeRect, scale))
+    if (bgImage) body.push(stageBackgroundMarkup(bgImage, nodeRect, scale))
   }
 
   if (opts.withGrid) body.push(gridMarkup(node, opts))
@@ -311,24 +314,86 @@ function rotationOf(transform) {
   return Math.abs(angle) < 0.5 ? 0 : angle
 }
 
-/** 位图：<img> 转成 <image>，object-fit: contain 时按原图比例内缩居中 */
+/** 元件没加旋转时的盒子：旋转绕自身中心进行，外接框的中心就是盒子的中心，尺寸取布局尺寸 */
+function layoutBoxOf(el, nodeRect, scale, style) {
+  const rect = el.getBoundingClientRect()
+  const width = parseFloat(style.width)
+  const height = parseFloat(style.height)
+  if (rect.width <= 0 || rect.height <= 0 || !(width > 0 && height > 0)) return null
+  const centerX = (rect.left - nodeRect.left + rect.width / 2) / scale
+  const centerY = (rect.top - nodeRect.top + rect.height / 2) / scale
+  return { x: centerX - width / 2, y: centerY - height / 2, width, height }
+}
+
+/**
+ * 图片所在元件框的内边距盒：画布上 overflow 把图片裁在这个范围里，圆角同样往里收一个边框宽。
+ * 图片没有定位祖先、或元件框不裁剪时返回 null，不裁
+ */
+function frameBoxOf(host, nodeRect, scale) {
+  if (!host) return null
+  const style = window.getComputedStyle(host)
+  if (!/(hidden|clip|auto|scroll)/.test(style.overflowX + ' ' + style.overflowY)) return null
+  const box = boxOf(host, nodeRect, scale)
+  if (!box) return null
+  const left = parseFloat(style.borderLeftWidth) || 0
+  const right = parseFloat(style.borderRightWidth) || 0
+  const top = parseFloat(style.borderTopWidth) || 0
+  const bottom = parseFloat(style.borderBottomWidth) || 0
+  if (box.width - left - right <= 0 || box.height - top - bottom <= 0) return null
+  return {
+    x: box.x + left,
+    y: box.y + top,
+    width: box.width - left - right,
+    height: box.height - top - bottom,
+    radius: Math.max(0, (parseFloat(style.borderTopLeftRadius) || 0) - Math.max(top, left))
+  }
+}
+
+/**
+ * 位图：元件内的自定义图片，<img> 转成 <image>。
+ * object-fit: contain / cover 按原图比例换算成实际绘制区域；旋转绕图片自身中心进行，
+ * 而 getBoundingClientRect 量到的是转过的外接框，要先还原成没转的盒子再套旋转；
+ * 伸出元件框的部分在画布上被裁掉，这里同样裁进元件框
+ */
 function imageMarkup(el, nodeRect, scale) {
   const src = el.getAttribute('src')
-  const box = boxOf(el, nodeRect, scale)
-  if (!src || !box) return ''
+  if (!src) return ''
   const style = window.getComputedStyle(el)
+  const rotation = rotationOf(style.transform)
+  const box = rotation ? layoutBoxOf(el, nodeRect, scale, style) : boxOf(el, nodeRect, scale)
+  if (!box) return ''
   const opacity = parseFloat(style.opacity)
 
   let rect = { x: box.x, y: box.y, width: box.width, height: box.height }
-  if (style.objectFit === 'contain' && el.naturalWidth && el.naturalHeight) {
-    const ratio = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight)
-    const fittedWidth = el.naturalWidth * ratio
-    const fittedHeight = el.naturalHeight * ratio
-    rect = {
-      x: box.x + (box.width - fittedWidth) / 2,
-      y: box.y + (box.height - fittedHeight) / 2,
-      width: fittedWidth,
-      height: fittedHeight
+  let clip = ''
+  let clipId = ''
+  if (el.naturalWidth && el.naturalHeight) {
+    const fit = style.objectFit
+    if (fit === 'contain') {
+      const ratio = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight)
+      const fittedWidth = el.naturalWidth * ratio
+      const fittedHeight = el.naturalHeight * ratio
+      rect = {
+        x: box.x + (box.width - fittedWidth) / 2,
+        y: box.y + (box.height - fittedHeight) / 2,
+        width: fittedWidth,
+        height: fittedHeight
+      }
+    } else if (fit === 'cover') {
+      // 铺满：等比放大到盖满盒子后居中，伸出盒子的部分裁掉
+      const ratio = Math.max(box.width / el.naturalWidth, box.height / el.naturalHeight)
+      const coveredWidth = el.naturalWidth * ratio
+      const coveredHeight = el.naturalHeight * ratio
+      rect = {
+        x: box.x + (box.width - coveredWidth) / 2,
+        y: box.y + (box.height - coveredHeight) / 2,
+        width: coveredWidth,
+        height: coveredHeight
+      }
+      clipId = 'export-clip-' + (clipSeq += 1)
+      clip =
+        '<clipPath id="' + clipId + '"><rect x="' + box.x + '" y="' + box.y +
+        '" width="' + box.width + '" height="' + box.height + '"/></clipPath>'
     }
   }
 
@@ -336,18 +401,79 @@ function imageMarkup(el, nodeRect, scale) {
     '<image x="' + num(rect.x) + '" y="' + num(rect.y) +
     '" width="' + num(rect.width) + '" height="' + num(rect.height) +
     '" preserveAspectRatio="none" xlink:href="' + escapeXml(src) + '"' +
+    (clipId ? ' clip-path="url(#' + clipId + ')"' : '') +
     (opacity >= 0 && opacity < 1 ? ' opacity="' + opacity + '"' : '') +
     '/>'
 
-  // 元件带旋转时绕盒子中心转，与画布上的效果对齐
-  const rotation = rotationOf(style.transform)
-  if (!rotation) return image
+  // 绕盒子中心转，与画布上的效果对齐
+  let markup = image
+  if (rotation) {
+    const centerX = num(box.x + box.width / 2)
+    const centerY = num(box.y + box.height / 2)
+    markup =
+      '<g transform="translate(' + centerX + ',' + centerY + ') rotate(' + num(rotation) +
+      ') translate(-' + centerX + ',-' + centerY + ')">' + image + '</g>'
+  }
 
-  const centerX = num(box.x + box.width / 2)
-  const centerY = num(box.y + box.height / 2)
+  // 裁进元件框：旋转后伸出去的部分被裁掉；框定义在旋转之外，跟着裁剪走的是图片
+  let frameClip = ''
+  const frame = frameBoxOf(el.offsetParent, nodeRect, scale)
+  if (frame) {
+    const frameClipId = 'export-clip-' + (clipSeq += 1)
+    frameClip =
+      '<clipPath id="' + frameClipId + '"><rect x="' + frame.x + '" y="' + frame.y +
+      '" width="' + frame.width + '" height="' + frame.height + '"' +
+      (frame.radius > 0 ? ' rx="' + num(frame.radius) + '"' : '') + '/></clipPath>'
+    markup = '<g clip-path="url(#' + frameClipId + ')">' + markup + '</g>'
+  }
+
+  return frameClip + clip + markup
+}
+
+/**
+ * 舞台底图：按布局尺寸原样重画，并裁到页面范围内，与画布上的底图层一致。
+ * 通用的 imageMarkup 以旋转后的外接框为准，带旋转的底图会被画歪、拉扁，
+ * 所以这里单独按 left / top / 宽高 + 绕左上角的旋转来画。
+ *
+ * @param {HTMLElement} el : 底图 <img>，父节点是与页面等大的裁剪层
+ */
+function stageBackgroundMarkup(el, nodeRect, scale) {
+  const src = el.getAttribute('src')
+  // 裁剪范围 = 底图层（页面内容区）
+  const box = boxOf(el.parentNode, nodeRect, scale)
+  const width = el.offsetWidth
+  const height = el.offsetHeight
+  if (!src || !box || !width || !height) return ''
+
+  const style = window.getComputedStyle(el)
+  let rect = { x: box.x + el.offsetLeft, y: box.y + el.offsetTop, width, height }
+  let rotation = rotationOf(style.transform)
+
+  // 铺满画布：等比放大到盖满页面后居中，等价于 object-fit: cover
+  if (style.objectFit === 'cover' && el.naturalWidth && el.naturalHeight) {
+    const ratio = Math.max(box.width / el.naturalWidth, box.height / el.naturalHeight)
+    rect = {
+      x: box.x + (box.width - el.naturalWidth * ratio) / 2,
+      y: box.y + (box.height - el.naturalHeight * ratio) / 2,
+      width: el.naturalWidth * ratio,
+      height: el.naturalHeight * ratio
+    }
+    rotation = 0
+  }
+
+  const opacity = parseFloat(style.opacity)
+  const clipId = 'export-clip-' + (clipSeq += 1)
   return (
-    '<g transform="translate(' + centerX + ',' + centerY + ') rotate(' + num(rotation) +
-    ') translate(-' + centerX + ',-' + centerY + ')">' + image + '</g>'
+    '<clipPath id="' + clipId + '"><rect x="' + box.x + '" y="' + box.y +
+    '" width="' + box.width + '" height="' + box.height + '"/></clipPath>' +
+    '<g clip-path="url(#' + clipId + ')">' +
+    '<image x="' + num(rect.x) + '" y="' + num(rect.y) +
+    '" width="' + num(rect.width) + '" height="' + num(rect.height) +
+    '" preserveAspectRatio="none" xlink:href="' + escapeXml(src) + '"' +
+    (rotation ? ' transform="rotate(' + num(rotation) + ' ' + num(rect.x) + ' ' + num(rect.y) + ')"' : '') +
+    (opacity >= 0 && opacity < 1 ? ' opacity="' + opacity + '"' : '') +
+    '/>' +
+    '</g>'
   )
 }
 
