@@ -42,7 +42,9 @@ import elementsFromPoint from '@/polyfills/elementsFromPoint'
 import {
   getComputedProp,
   fixElementToParentBounds,
-  getAbsoluteBox
+  getAbsoluteBox,
+  parseNumericProp,
+  getNodeBoxSize
 } from '@/helpers/positionDimension'
 import { getChildNode } from '@/helpers/recursiveMethods'
 import { snapToGrid } from '@/helpers/grid'
@@ -358,80 +360,47 @@ export default {
       this.rebaseSelectedElements()
     },
 
+    /**
+     * 方向键微调位移。
+     * 以数据层 left/top 为准计算，避免读取 DOM 的 right/bottom 计算值
+     * （元件贴边后该值常为负）导致越界误判、移动被整段拦截。
+     */
     arrowsHandler({ direction, shiftKey }) {
-      if (this.selectedElements.length > 0) {
-        const diff = shiftKey ? 10 : 1
+      if (this.selectedElements.length === 0) return
+      const diff = shiftKey ? 10 : 1
+      const vertical = direction === 'up' || direction === 'down'
+      const sign = direction === 'up' || direction === 'left' ? -1 : 1
 
-        let addedTop = 0
-        let addedBottom = 0
-        let addedLeft = 0
-        let addedRight = 0
+      const pageSize = getNodeBoxSize(this.page)
 
-        switch (direction) {
-          case 'up':
-            addedTop -= diff
-            addedBottom += diff
-            addedLeft = addedRight = null
-            break
-          case 'down':
-            addedBottom -= diff
-            addedTop += diff
-            addedLeft = addedRight = null
-            break
-          case 'left':
-            addedLeft -= diff
-            addedRight += diff
-            addedTop = addedBottom = null
-            break
-          case 'right':
-            addedRight -= diff
-            addedLeft += diff
-            addedTop = addedBottom = null
-            break
+      this.selectedElements.map(el => {
+        const curLeft = parseNumericProp(el.left, pageSize.width)
+        const curTop = parseNumericProp(el.top, pageSize.height)
+
+        let nextLeft = curLeft
+        let nextTop = curTop
+        if (vertical) {
+          nextTop = Math.max(0, curTop + sign * diff)
+        } else {
+          nextLeft = Math.max(0, curLeft + sign * diff)
         }
 
-        this.selectedElements.map(el => {
-          const compTop = getComputedProp('top', el)
-          const compBottom = getComputedProp('bottom', el)
-          const compLeft = getComputedProp('left', el)
-          const compRight = getComputedProp('right', el)
+        // 未越过画布边界才提交；bottom/right 保持原样，交由数据层处理
+        const left = vertical || el.left === 'auto' ? null : nextLeft
+        const top = !vertical || el.top === 'auto' ? null : nextTop
 
-          const top =
-            addedTop && compTop + addedTop >= 0 && compBottom + addedBottom >= 0
-              ? compTop + addedTop
-              : null
-          const bottom =
-            addedBottom &&
-            compBottom + addedBottom >= 0 &&
-            compTop + addedTop >= 0
-              ? compBottom + addedBottom
-              : null
-          const left =
-            addedLeft &&
-            compLeft + addedLeft >= 0 &&
-            compRight + addedRight >= 0
-              ? compLeft + addedLeft
-              : null
-          const right =
-            addedRight &&
-            compRight + addedRight >= 0 &&
-            compLeft + addedLeft >= 0
-              ? compRight + addedRight
-              : null
-
-          if (top || bottom || left || right) {
-            this.moveElement({
-              elId: el.id,
-              pageId: this.page.id,
-              top,
-              bottom,
-              left,
-              right
-            })
-          }
-        })
-        this.rebaseSelectedElements()
-      }
+        if (left !== null || top !== null) {
+          this.moveElement({
+            elId: el.id,
+            pageId: this.page.id,
+            top,
+            bottom: null,
+            left,
+            right: null
+          })
+        }
+      })
+      this.rebaseSelectedElements()
     },
 
     movingHandler(absMouseX, absMouseY) {
