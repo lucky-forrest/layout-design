@@ -207,21 +207,6 @@
           </button>
         </div>
 
-        <p class="image-panel__label">在线图片地址</p>
-        <el-input
-          v-model="onlineUrl"
-          size="small"
-          clearable
-          placeholder="输入图片链接"
-          @keyup.enter.native="applyOnlineUrl"
-        >
-          <el-button
-            slot="append"
-            icon="el-icon-check"
-            aria-label="应用在线图片地址"
-            @click="applyOnlineUrl"
-          />
-        </el-input>
         <p v-if="isStateBound" class="image-panel__hint">在线图无法检测透明底</p>
       </div>
       <div class="setting-row setting-row--last">
@@ -229,12 +214,12 @@
         <el-input-number
           v-model="att['rotate']"
           :step="45"
-          :min="-360"
-          :max="360"
+          :min="-180"
+          :max="180"
           :precision="0"
           controls-position="right"
           class="setting-row__control"
-          @change="currentValue => onAttrsChanges('rotate', currentValue)"
+          @change="currentValue => onRotateChange(currentValue)"
         />
       </div>
     </menu-toggle>
@@ -512,10 +497,7 @@ export default {
       // 正在处理的上传目标：'' 空闲，'src' 图片位，'backgroundImage' 背景图
       uploadingTarget: '',
       // 清除内置图标前保留的图标名，便于再次点击恢复；仅在「无图无图标」的清除态下用于回显
-      lastBuiltinSrc: '',
-      onlineUrl: (this.attrs && isImageUrl(this.attrs.src) && !isDataUrl(this.attrs.src))
-        ? String(this.attrs.src).trim()
-        : ""
+      lastBuiltinSrc: ''
     };
   },
   watch: {
@@ -548,7 +530,6 @@ export default {
     },
     attrs(val) {
       this.att = cloneDeep(Object.assign({}, val, { nickName: (val && val.nickName) || '' }));
-      this.syncOnlineUrl();
       this.syncLastBuiltinSrc();
     },
     primaryKey(val) {
@@ -713,11 +694,6 @@ export default {
       const src = this.elemSrc.trim()
       this.lastBuiltinSrc = this.iconList.some(item => this.builtinSrcOf(item) === src) ? src : ''
     },
-    /** 在线地址输入框随 attrs 变化回填：当前是外链才回填，内嵌图片与内置图标留空 */
-    syncOnlineUrl() {
-      const src = this.elemSrc.trim();
-      this.onlineUrl = src && isImageUrl(src) && !isDataUrl(src) ? src : "";
-    },
     /**
      * 处理上传区交来的文件（点击选图与拖拽放图走同一条路）。
      * target 是写入的属性：'src' 图片位，'backgroundImage' 背景图。
@@ -774,19 +750,10 @@ export default {
         }
       ).then(() => true).catch(() => false);
     },
-    /** 在线图片：校验协议头后写回 attrs.src */
-    applyOnlineUrl() {
-      const url = (this.onlineUrl || "").trim();
-      if (!url) {
-        this.notifyWarning("请填写在线图片地址");
-        return;
-      }
-      if (!/^(https?:|\/\/|\/|\.{1,2}\/)/i.test(url)) {
-        this.notifyWarning("地址需以 http(s):// 或 / 开头");
-        return;
-      }
-      this.onAttrsChanges("src", url);
-      this.notifySuccess("已使用在线图片地址");
+    /** 旋转角度限定在 -180 ~ 180，越界值拉回区间内；默认 0 */
+    onRotateChange(value) {
+      const clamped = Math.max(-180, Math.min(180, Math.round(Number(value) || 0)));
+      this.onAttrsChanges("rotate", clamped);
     },
     /** 移除自定义图片：清空 src，回到未选图状态 */
     clearCustomImage() {
@@ -925,7 +892,7 @@ export default {
   pointer-events: none;
 }
 
-/* 图片位：分组标签 + 图标网格 + 上传区 + 在线地址 + 当前图片预览 */
+/* 图片位：分组标签 + 图标网格 + 上传区 + 当前图片预览 */
 .image-panel {
   padding: 4px 20px 0;
 }

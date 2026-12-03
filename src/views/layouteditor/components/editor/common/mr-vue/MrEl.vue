@@ -1,7 +1,7 @@
 <template>
   <div
     :style="style"
-    :class="['mr-el', { 'is-locked': locked }]"
+    :class="['mr-el', { 'is-locked': locked, 'no-enter-anim': hasRotate }]"
     data-mr-el="true"
     @mousedown="mouseDownHandler"
   >
@@ -113,6 +113,11 @@ export default {
     locked: {
       type: Boolean,
       default: false
+    },
+    /** 旋转角（度）：整框连同选中框、手柄一起绕中心转 */
+    rotate: {
+      type: [String, Number],
+      default: 0
     }
   },
   computed: {
@@ -120,8 +125,12 @@ export default {
       return ((this.handles !== null) && (this.handles.length > 0))
     },
 
+    hasRotate() {
+      return Number(this.rotate) !== 0
+    },
+
     style() {
-      return {
+      const style = {
         zIndex: this.zIndex,
         minWidth: this.minWidth + 'px',
         minHeight: this.minHeight + 'px',
@@ -132,6 +141,11 @@ export default {
         width: (typeof this.width === 'number') ? (this.width + 'px') : this.width,
         height: (typeof this.height === 'number') ? (this.height + 'px') : this.height
       }
+      if (this.hasRotate) {
+        style.transform = `rotate(${Number(this.rotate)}deg)`
+        style.transformOrigin = 'center center'
+      }
+      return style
     }
   },
   methods: {
@@ -155,6 +169,11 @@ export default {
   /* 新元件入场：淡入 + 轻微上浮，拖拽/移动只改 top/left 不会重放 */
   animation: mr-el-in .18s cubic-bezier(.4,0,.2,1);
 }
+/* 带旋转的元件：入场动画的 transform 会覆盖旋转，直接关掉入场动画 */
+.mr-el.no-enter-anim {
+  animation: none;
+}
+
 .mr-el:hover {
   cursor: move;
 }

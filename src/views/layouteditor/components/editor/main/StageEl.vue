@@ -117,6 +117,8 @@ export default {
         height: elementO.height,
         minWidth: elementO.minWidth,
         minHeight: elementO.minHeight,
+        // 旋转挂在选中外壳上：整框连同选中框、手柄一起转
+        rotate: Number(elementO.attrs && elementO.attrs.rotate) || 0,
         // 全局元件与锁定元件都不提供缩放手柄
         handles: (elementO.global || locked) ? [] : undefined
       }

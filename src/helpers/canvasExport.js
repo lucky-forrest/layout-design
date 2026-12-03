@@ -67,15 +67,28 @@ export function buildExportSvg(node, options) {
 
   if (opts.withGrid) body.push(gridMarkup(node, opts))
 
+  // 整框旋转的元件：旋转挂在 MrEl 选中外壳上，导出时先按未旋转的布局盒绘制，
+  // 再把整框（底色/边框/图片/图标/选中框不出现在导出里）套进同一个绕中心的旋转组
+  const rotationHosts = new Map()
+  Array.prototype.forEach.call(node.querySelectorAll('.mr-el'), host => {
+    const root = host.querySelector('.view-element')
+    const angle = Number(root && root.getAttribute('rotate')) ||
+      rotationOf(window.getComputedStyle(host).transform)
+    if (!angle) return
+    const box = layoutBoxOf(host, nodeRect, scale, window.getComputedStyle(host))
+    if (box) rotationHosts.set(host, { angle, box, root })
+  })
+
   const all = node.querySelectorAll('*')
   Array.prototype.forEach.call(all, el => {
     if (el.matches(SKIP_SELECTOR)) return
     if (el.closest(SKIP_SELECTOR)) return
 
+    const host = rotationHosts.get(el.closest('.mr-el')) || null
     const tag = el.tagName.toLowerCase()
     if (tag === 'svg') {
       // 内联图标（有 viewBox）原样搬过来；棋盘格之类的辅助 svg 跳过
-      const icon = iconMarkup(el, nodeRect, scale)
+      const icon = iconMarkup(el, nodeRect, scale, host)
       if (icon) body.push(icon)
       return
     }
@@ -83,15 +96,16 @@ export function buildExportSvg(node, options) {
     if (tag === 'img') {
       // 舞台底图已单独处理，避免重复；元件内的自定义图片（本地上传/在线地址）按位图搬过去
       if (el.hasAttribute('data-stage-bg')) return
-      const bitmap = imageMarkup(el, nodeRect, scale)
+      const bitmap = imageMarkup(el, nodeRect, scale, host)
       if (bitmap) body.push(bitmap)
       return
     }
 
-    const box = boxOf(el, nodeRect, scale)
+    const box = host ? host.box : boxOf(el, nodeRect, scale)
     if (!box) return
 
-    const shape = shapeMarkup(el, box)
+    let shape = shapeMarkup(el, box)
+    if (host && shape) shape = wrapHostRotation(shape, host)
     if (shape) body.push(shape)
 
     const text = textMarkup(el, nodeRect, scale)
@@ -285,22 +299,23 @@ function textMarkup(el, nodeRect, scale) {
   )
 }
 
-/** 内联图标：有 viewBox 的 svg 直接搬，按盒子缩放 */
-function iconMarkup(el, nodeRect, scale) {
+/** 内联图标：有 viewBox 的 svg 直接搬，按盒子缩放；整框旋转时随元件一起套旋转组 */
+function iconMarkup(el, nodeRect, scale, host) {
   const viewBox = el.getAttribute('viewBox')
   if (!viewBox) return ''
-  const box = boxOf(el, nodeRect, scale)
+  const box = host ? hostLayoutChildBox(el, host, nodeRect, scale) : boxOf(el, nodeRect, scale)
   if (!box) return ''
 
   const vb = viewBox.split(/[\s,]+/).map(Number)
   if (vb.length !== 4 || !vb[2] || !vb[3]) return ''
 
-  return (
+  let markup =
     '<g transform="translate(' + box.x + ',' + box.y + ') scale(' +
     num(box.width / vb[2]) + ',' + num(box.height / vb[3]) + ')">' +
     el.innerHTML +
     '</g>'
-  )
+  if (host) markup = wrapHostRotation(markup, host)
+  return markup
 }
 
 /** 解析 computed transform 里的旋转角（matrix 形式），非旋转变换返回 0 */
@@ -323,6 +338,35 @@ function layoutBoxOf(el, nodeRect, scale, style) {
   const centerX = (rect.left - nodeRect.left + rect.width / 2) / scale
   const centerY = (rect.top - nodeRect.top + rect.height / 2) / scale
   return { x: centerX - width / 2, y: centerY - height / 2, width, height }
+}
+
+/**
+ * 旋转元件内子节点的未旋转布局盒：旋转不改变中心点，外接框中心即未旋转中心，
+ * 尺寸取 offsetWidth / offsetHeight（未旋转的布局值）
+ */
+function hostLayoutChildBox(el, host, nodeRect, scale) {
+  const rect = el.getBoundingClientRect()
+  const width = el.offsetWidth
+  const height = el.offsetHeight
+  if (rect.width <= 0 || rect.height <= 0 || !(width > 0 && height > 0)) return null
+  const centerX = (rect.left - nodeRect.left + rect.width / 2) / scale
+  const centerY = (rect.top - nodeRect.top + rect.height / 2) / scale
+  return {
+    x: num(centerX - width / 2),
+    y: num(centerY - height / 2),
+    width: num(width),
+    height: num(height)
+  }
+}
+
+/** 把旋转元件的整组内容包进绕元件中心的旋转组 */
+function wrapHostRotation(markup, host) {
+  const cx = num(host.box.x + host.box.width / 2)
+  const cy = num(host.box.y + host.box.height / 2)
+  return (
+    '<g transform="translate(' + cx + ',' + cy + ') rotate(' + num(host.angle) +
+    ') translate(-' + cx + ',-' + cy + ')">' + markup + '</g>'
+  )
 }
 
 /**
@@ -351,16 +395,14 @@ function frameBoxOf(host, nodeRect, scale) {
 
 /**
  * 位图：元件内的自定义图片，<img> 转成 <image>。
- * object-fit: contain / cover 按原图比例换算成实际绘制区域；旋转绕图片自身中心进行，
- * 而 getBoundingClientRect 量到的是转过的外接框，要先还原成没转的盒子再套旋转；
- * 伸出元件框的部分在画布上被裁掉，这里同样裁进元件框
+ * object-fit: contain / cover 按原图比例换算成实际绘制区域；整框旋转时图片随外层
+ * 元件框一起转，自身不再承担旋转变换；伸出元件框的部分在画布上被裁掉，这里同样裁进元件框
  */
-function imageMarkup(el, nodeRect, scale) {
+function imageMarkup(el, nodeRect, scale, host) {
   const src = el.getAttribute('src')
   if (!src) return ''
   const style = window.getComputedStyle(el)
-  const rotation = rotationOf(style.transform)
-  const box = rotation ? layoutBoxOf(el, nodeRect, scale, style) : boxOf(el, nodeRect, scale)
+  const box = host ? host.box : boxOf(el, nodeRect, scale)
   if (!box) return ''
   const opacity = parseFloat(style.opacity)
 
@@ -405,19 +447,10 @@ function imageMarkup(el, nodeRect, scale) {
     (opacity >= 0 && opacity < 1 ? ' opacity="' + opacity + '"' : '') +
     '/>'
 
-  // 绕盒子中心转，与画布上的效果对齐
+  // 裁进元件框：超出框的部分被裁掉；整框旋转时裁剪框跟着一起转
   let markup = image
-  if (rotation) {
-    const centerX = num(box.x + box.width / 2)
-    const centerY = num(box.y + box.height / 2)
-    markup =
-      '<g transform="translate(' + centerX + ',' + centerY + ') rotate(' + num(rotation) +
-      ') translate(-' + centerX + ',-' + centerY + ')">' + image + '</g>'
-  }
-
-  // 裁进元件框：旋转后伸出去的部分被裁掉；框定义在旋转之外，跟着裁剪走的是图片
   let frameClip = ''
-  const frame = frameBoxOf(el.offsetParent, nodeRect, scale)
+  const frame = host ? frameBoxOf(host.root, nodeRect, scale) : frameBoxOf(el.offsetParent, nodeRect, scale)
   if (frame) {
     const frameClipId = 'export-clip-' + (clipSeq += 1)
     frameClip =
@@ -426,6 +459,9 @@ function imageMarkup(el, nodeRect, scale) {
       (frame.radius > 0 ? ' rx="' + num(frame.radius) + '"' : '') + '/></clipPath>'
     markup = '<g clip-path="url(#' + frameClipId + ')">' + markup + '</g>'
   }
+
+  // 整框旋转：把图片与裁剪框一起包进绕元件中心的旋转组
+  if (host) markup = wrapHostRotation(markup, host)
 
   return frameClip + clip + markup
 }

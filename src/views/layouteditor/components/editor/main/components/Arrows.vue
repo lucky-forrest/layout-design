@@ -7,7 +7,6 @@
         :src="srcImageUrl"
         :style="srcImageStyle"
         class="element-image"
-        @load="onSrcImageLoad"
       >
       <svgicon
         v-else-if="elemObj.attrs.src"
@@ -16,7 +15,7 @@
           position: 'absolute',
           left: '50%',
           top: '50%',
-          transform: `translate(-50%,-50%) rotate(${elemObj.attrs.rotate}deg)`
+          transform: 'translate(-50%,-50%)'
         }"
         width="100%"
         height="100%"
