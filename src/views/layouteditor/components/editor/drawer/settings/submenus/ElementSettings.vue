@@ -189,12 +189,21 @@
             v-for="(item, index) in iconList"
             :key="index"
             :aria-label="iconTitle(item)"
-            :aria-pressed="elemSrc === `equipment/${item}` ? 'true' : 'false'"
-            :class="['icon-cell', { 'is-active': elemSrc === `equipment/${item}` }]"
+            :aria-pressed="isBuiltinActive(item) ? 'true' : 'false'"
+            :class="['icon-cell', { 'is-active': isBuiltinActive(item), 'is-cleared': isBuiltinCleared(item) }]"
             type="button"
-            @click="onAttrsChanges('src', `equipment/${item}`)"
+            @click="selectBuiltinIcon(item)"
           >
             <svgicon :icon="`equipment/${item}`" width="28" height="28" />
+            <span
+              v-if="isBuiltinActive(item) || isBuiltinCleared(item)"
+              :aria-label="isBuiltinActive(item) ? '清除内置图标' : '恢复内置图标'"
+              class="icon-cell__toggle"
+              role="button"
+              @click.stop="toggleBuiltinIconVisibility"
+            >
+              <i :class="isBuiltinActive(item) ? 'el-icon-close' : 'el-icon-plus'" />
+            </span>
           </button>
         </div>
 
@@ -502,6 +511,8 @@ export default {
       ],
       // 正在处理的上传目标：'' 空闲，'src' 图片位，'backgroundImage' 背景图
       uploadingTarget: '',
+      // 清除内置图标前保留的图标名，便于再次点击恢复；仅在「无图无图标」的清除态下用于回显
+      lastBuiltinSrc: '',
       onlineUrl: (this.attrs && isImageUrl(this.attrs.src) && !isDataUrl(this.attrs.src))
         ? String(this.attrs.src).trim()
         : ""
@@ -538,6 +549,7 @@ export default {
     attrs(val) {
       this.att = cloneDeep(Object.assign({}, val, { nickName: (val && val.nickName) || '' }));
       this.syncOnlineUrl();
+      this.syncLastBuiltinSrc();
     },
     primaryKey(val) {
       this.title = val;
@@ -575,6 +587,10 @@ export default {
       if (!src) return ''
       if (isDataUrl(src)) return '内嵌 ' + dataUrlSizeLabel(src)
       return '外链'
+    },
+    // 「无自定义图片、也无内置图标」的清除态：元件只显示状态底色
+    isIconCleared() {
+      return !this.customImageSrc && !this.elemSrc.trim()
     },
     // 背景图当前取值：内置图片路径 / 内嵌 dataURL / 在线地址
     elemBgImage() {
@@ -662,6 +678,40 @@ export default {
     /** 内置图标的可读名：去掉 equipment/ 前缀，用于 tooltip 与无障碍标签 */
     iconTitle(item) {
       return String(item).replace("layout-", "");
+    },
+    /** 内置图标在 attrs.src 里的存储名 */
+    builtinSrcOf(item) {
+      return `equipment/${item}`
+    },
+    /** 当前选中的是不是这个内置图标 */
+    isBuiltinActive(item) {
+      return this.elemSrc === this.builtinSrcOf(item)
+    },
+    /** 清除态下回显的是这个内置图标（点击角标可恢复） */
+    isBuiltinCleared(item) {
+      return this.isIconCleared && this.lastBuiltinSrc === this.builtinSrcOf(item)
+    },
+    /** 选中内置图标：写入 src 并记下最近一次选用的图标，供清除后恢复 */
+    selectBuiltinIcon(item) {
+      const src = this.builtinSrcOf(item)
+      this.lastBuiltinSrc = src
+      this.onAttrsChanges('src', src)
+    },
+    /** 清除 / 恢复内置图标：清除后元件只显示状态底色，再点一次恢复上次图标 */
+    toggleBuiltinIconVisibility() {
+      if (!this.customImageSrc && this.elemSrc) {
+        this.lastBuiltinSrc = this.elemSrc
+        this.onAttrsChanges('src', '')
+        this.notifySuccess('已清除内置图标，元件只显示底色')
+      } else if (this.isIconCleared && this.lastBuiltinSrc) {
+        this.onAttrsChanges('src', this.lastBuiltinSrc)
+        this.notifySuccess('已恢复内置图标')
+      }
+    },
+    /** 切换元件时按当前 src 重置记忆的图标：是内置图标就记下，否则清空 */
+    syncLastBuiltinSrc() {
+      const src = this.elemSrc.trim()
+      this.lastBuiltinSrc = this.iconList.some(item => this.builtinSrcOf(item) === src) ? src : ''
     },
     /** 在线地址输入框随 attrs 变化回填：当前是外链才回填，内嵌图片与内置图标留空 */
     syncOnlineUrl() {
@@ -898,6 +948,7 @@ export default {
 }
 
 .icon-cell {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -925,9 +976,42 @@ export default {
     box-shadow: 0 0 0 2px rgba(43, 106, 115, 0.14);
   }
 
+  /* 清除态：虚线边框 + 图标变淡，提示点角标可恢复 */
+  &.is-cleared {
+    border-style: dashed;
+    background: #f7faf9;
+
+    .vue-svg-icon {
+      opacity: 0.35;
+    }
+  }
+
   &:focus-visible {
     outline: 2px solid #2b6a73;
     outline-offset: 1px;
+  }
+}
+
+/* 选中图标右上角的清除 / 恢复角标：小圆底托住白色线条图标，保证在彩色元件图标上也清晰 */
+.icon-cell__toggle {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #2b6a73;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+
+  &:hover {
+    background: #1f5258;
   }
 }
 
