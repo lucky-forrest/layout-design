@@ -2,7 +2,7 @@
   <div
     :style="{'background-color': stateColors.backgroundColor, 'border-color': stateColors.borderColor}"
     class="view-element heartbeat">
-    <div class="header">
+    <div :class="['header', 'header--' + headerPosition]">
       <span class="view-element-title off">{{ elemObj.primaryKey.replace(/\w+_/,'') }}</span>
       <span v-show="true" class="cimInfo eqpRedAlive">
         <svg-icon :icon-class="'warning'" style="cursor:pointer;" />
@@ -23,6 +23,7 @@
 <script>
 import StageEl from '@/views/layouteditor/components/editor/main/StageEl'
 import mixins from './view-common'
+import { primaryKeyPosition } from '@/helpers/primaryKeyPosition'
 export default {
   filters: {
     formatType() {
@@ -34,6 +35,12 @@ export default {
   /* 未绑定状态键时使用的默认配色 */
   stateColorDefaults: {
     backgroundColor: '#6D6D6D'
+  },
+  computed: {
+    /* 信息条所在的角：没设置过按左上角 */
+    headerPosition() {
+      return primaryKeyPosition(this.elemObj.attrs)
+    }
   },
   methods: {
     layoutEleClickEventHandler($event) {
@@ -48,6 +55,28 @@ export default {
   height: 100%;
   padding: 3px;
   cursor: pointer;
+  /* 信息条（主键 + 状态角标）贴着内边距放到 attrs.primaryKeyPosition 指定的角 */
+  .header {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+  }
+  .header--top-right {
+    top: 3px;
+    right: 3px;
+    left: auto;
+  }
+  .header--bottom-left {
+    top: auto;
+    bottom: 3px;
+    left: 3px;
+  }
+  .header--bottom-right {
+    top: auto;
+    right: 3px;
+    bottom: 3px;
+    left: auto;
+  }
   .on,
   .off,
   .cimInfo {

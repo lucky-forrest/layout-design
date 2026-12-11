@@ -8,6 +8,14 @@
           @input="value => emitChanges('primaryKey', value, true)"
         />
       </div>
+      <!-- 设备元件：主键信息条显示在哪个角，画布上即时生效 -->
+      <corner-picker
+        v-if="type === 'equipment'"
+        :value="keyPosition"
+        :options="primaryKeyPositions"
+        label="主键位置"
+        @change="value => onAttrsChanges('primaryKeyPosition', value)"
+      />
       <div class="setting-row">
         <span class="setting-label">别名</span>
         <el-input
@@ -388,10 +396,15 @@ import NumberField from './controls/NumberField'
 import ImageDropzone from './controls/ImageDropzone'
 import ImageCurrentCard from './controls/ImageCurrentCard'
 import FitSwitch from './controls/FitSwitch'
+import CornerPicker from './controls/CornerPicker'
 import cloneDeep from 'clone-deep'
 import { mapActions, mapState } from 'vuex'
 import { setElementsFlag } from '@/store/types'
 import notify from '@/views/layouteditor/components/mixins/notify'
+import {
+  PRIMARY_KEY_POSITIONS,
+  primaryKeyPosition
+} from '@/helpers/primaryKeyPosition'
 import {
   isImageUrl,
   isDataUrl,
@@ -448,7 +461,8 @@ export default {
     StackOrder,
     TextAlign,
     FontStyle,
-    DimPos
+    DimPos,
+    CornerPicker
   },
   mixins: [notify],
   /* eslint-disable */
@@ -494,6 +508,7 @@ export default {
         { value: "cover", label: "铺满元件" },
         { value: "contain", label: "完整显示" }
       ],
+      primaryKeyPositions: PRIMARY_KEY_POSITIONS,
       // 正在处理的上传目标：'' 空闲，'src' 图片位，'backgroundImage' 背景图
       uploadingTarget: '',
       // 清除内置图标前保留的图标名，便于再次点击恢复；仅在「无图无图标」的清除态下用于回显
@@ -547,6 +562,10 @@ export default {
     // 状态绑定元件：底色由实时状态决定，固定背景色控件对其无效，按「状态色优先」口径隐藏
     isStateBound() {
       return ['unit', 'port', 'equipment', 'oven', 'vcr'].includes(this.type)
+    },
+    // 主键信息条所在的角：没设置过按左上角
+    keyPosition() {
+      return primaryKeyPosition(this.att)
     },
     // 背景图片面板：已存该属性的元件直接显示；其余按支持背景图的元件类型开放
     showBgImagePanel() {

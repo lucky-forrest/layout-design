@@ -27,7 +27,8 @@ export default [
     attrs: {
       bgColor: "currentStatus",
       borderColor: "alive",
-      hidden: false
+      hidden: false,
+      primaryKeyPosition: "top-left"
     },
     styles: {
       overflow: "hidden",
